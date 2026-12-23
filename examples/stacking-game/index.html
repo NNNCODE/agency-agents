@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>红白叠叠乐</title>
-<meta name="claude:search" content="叠叠乐(抽积木、层层叠，类似 Jenga)3D 物理小游戏。拖动、敲、晃红白木块把它从塔里抽出来，再自由旋转、侧立或竖立着放到塔上任意位置，塔倒即结束。支持单人挑战和 2 到 4 人轮流，可选塔高。画面是一张深红木桌上的红白积木塔。">
+<meta name="claude:search" content="叠叠乐（抽积木、层层叠，类似 Jenga）3D 物理沙盒和小游戏。自由搭模式里可以抓起任意一块红白木块，朝任意方向移动、升降、转到任意角度，再放到任何地方，还能加木块、收走和撤销。挑战模式按规则抽放，塔倒即结束，可 1 到 4 人轮流。画面是一张深红木桌上的红白积木塔。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@500;700&family=Zhi+Mang+Xing&display=swap">
 <style>
@@ -32,9 +32,13 @@ button.main:active{box-shadow:0 1px 0 var(--deep)}
 #sub i b{display:block;height:100%;width:0;background:var(--red)}
 #score{grid-row:1/3;grid-column:2;text-align:right;font-size:14px;line-height:1.3;color:#6b4a47}
 #score strong{display:block;font-size:34px;line-height:1;color:var(--red);font-variant-numeric:tabular-nums}
-#tools{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1.3fr 1.7fr;gap:10px;margin:8px 0 5px}
-#tools button{padding:0 6px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;background:#e9e1da}
-#tools .main{background:var(--red)}
+#tools,#idle{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 5px}
+#tools button,#idle button{flex:1 1 0;padding:0 6px;white-space:nowrap;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;background:#e9e1da}
+#idle button:disabled{opacity:.45;cursor:default}
+#seg{flex:1 0 100%;display:flex;background:#e9e1da;border-radius:5px;padding:3px}
+#seg button{box-shadow:none;background:none;min-height:40px}#seg button:active{transform:none}
+#seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#tools #drop{flex:1.7 1 0;touch-action:none;background:var(--red)}
 dl{margin:14px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 14px}
 dt{font:400 27px/1.1 "Zhi Mang Xing","STXingkai","KaiTi",cursive;color:var(--red)}dd{margin:0;font-size:15px;line-height:1.5}
 #help{max-height:calc(100% - 32px);overflow:auto;width:min(480px,100% - 32px)}
@@ -63,7 +67,7 @@ fieldset input:focus-visible+span{outline:3px solid var(--sun);outline-offset:2p
 "rapier":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.15.0/rapier.es.js"}}</script>
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="积木塔。拖动木块抽出，轻点木块敲一下，方向键转动视角。放木块时 Q 和 E 旋转,F 换姿势，按住空格放低，松开放手。"></canvas>
+<canvas id="view" tabindex="0" aria-label="积木桌。拖动木块抓起，轻点敲一下，方向键转动视角。拿在手里时 W 和 S 升降，Q 和 E 旋转，F 换姿势，空格放下。"></canvas>
 <header>
   <h1>叠叠乐</h1>
   <nav><button id="how">手法</button><button id="snd" aria-pressed="true">声音：开</button><button id="new" class="main">新局</button></nav>
@@ -73,27 +77,33 @@ fieldset input:focus-visible+span{outline:3px solid var(--sun);outline-offset:2p
   <p id="msg">抽出一块松动的积木</p>
   <p id="sub"></p>
   <div id="score"><strong id="num">0</strong><span id="best">块已叠上</span></div>
-  <div id="tools" hidden><button id="tl">左转</button><button id="tr">右转</button><button id="pose">平放</button><button id="drop" class="main">按住放低</button></div>
+  <div id="idle" hidden><button id="add">加一块</button><button id="undo" disabled>撤销</button><button id="home">回正视角</button></div>
+  <div id="tools" hidden>
+    <div id="seg" role="group" aria-label="拖动木块时"><button data-t="move" aria-pressed="true">平移</button><button data-t="lift" aria-pressed="false">升降</button><button data-t="turn" aria-pressed="false">转动</button></div>
+    <button id="pose">摆正</button><button id="high">举高</button><button id="bin">收走</button><button id="drop" class="main">放下</button>
+  </div>
 </section>
 <dialog id="dlg" aria-labelledby="dt">
   <h2 id="dt">新局</h2>
   <p id="dp"></p>
   <form id="f">
+    <fieldset id="fm"><legend>怎么玩</legend></fieldset>
+    <fieldset id="fs"><legend>开局</legend></fieldset>
     <fieldset id="fp"><legend>几个人玩</legend></fieldset>
-    <fieldset id="fh"><legend>塔有几层</legend></fieldset>
+    <fieldset id="fh"><legend>多少积木</legend></fieldset>
     <div class="row"><button type="button" id="close">返回</button><button class="main" id="go">开始</button></div>
   </form>
 </dialog>
 <dialog id="help" aria-labelledby="ht">
   <h2 id="ht">手法</h2>
   <dl>
-    <dt>敲</dt><dd>轻点木块的一端，像用指尖弹一下，把它从另一头顶出去。塔顶歪了的木块也可以这样敲正。</dd>
-    <dt>抽</dt><dd>按住木块往外拖，或往里推。抽到一半可以松手换一块。</dd>
-    <dt>晃</dt><dd>抓住木块露出的一角，边拖边左右摆，紧的木块会更容易抽动。</dd>
-    <dt>转</dt><dd>木块拿在手里时，用滚轮、Q 和 E 键或左转右转按钮，可以转到任何角度。</dd>
-    <dt>立</dt><dd>按 F 键或姿势按钮，在平放、侧立、竖立之间换。竖着放最高，也最险。</dd>
-    <dt>放</dt><dd>按住鼠标、空格或“按住放低”慢慢往下放，碰到塔再松手。提前松手，木块会砸下去。黄色影子是它会落到的位置。</dd>
-    <dt>看</dt><dd>拖空白处转视角，放木块时用鼠标右键拖。双指或滚轮缩放。</dd>
+    <dt>抓</dt><dd>按住任意一块拖动，往哪个方向都行。上面压着东西的要慢慢抽，没压着的直接拿起来。离开塔以后，木块会一直停在手里。</dd>
+    <dt>敲</dt><dd>轻点木块，像用指尖弹一下。从端头敲能把它顶出去，从侧面敲能修正歪斜。</dd>
+    <dt>移</dt><dd>拿在手里时拖动木块。选“平移”前后左右走，选“升降”上下走。电脑上也可以用滚轮、W 和 S 键，或按住 Shift 拖。</dd>
+    <dt>转</dt><dd>选“转动”再拖，可以转到任何角度，斜着、歪着都行。电脑上可以直接用鼠标右键拖，或按 Q 和 E 键。</dd>
+    <dt>摆</dt><dd>“摆正”按钮或 F 键，在平放、侧立、竖立之间换，歪了也能一下扶正。</dd>
+    <dt>放</dt><dd>轻点“放下”就地松手；按住则慢慢放低，碰到东西再松开。空格键一样。黄色影子是它会碰到的位置。</dd>
+    <dt>看</dt><dd>拖空白处转视角，双指或滚轮缩放，双指拖或鼠标右键拖空白处平移，双击空白处回正。</dd>
   </dl>
   <div class="row"><button class="main" id="hc">知道了</button></div>
 </dialog>
@@ -212,7 +222,8 @@ const snd={on:store.get('diedie.sound',true),ac:null,last:0,
 
 /* ---------- 对局状态 ---------- */
 let world,events,desk,blocks=[],byCol=new Map();
-let set=store.get('diedie.set',{p:1,h:12});
+let set={mode:'free',start:'tower',p:1,h:12,...store.get('diedie.set',{})};
+const free=()=>set.mode==='free';let past=[];                      // past:自由搭的撤销记录
 let bests=store.get('diedie.best',{});
 const G={phase:'pull',held:null,last:null,turn:0,score:0,pose:0,yaw:0,t:0,still:0,feel:0,high:0,lean:0,record:false};
 const yawQ=y=>({x:0,y:Math.sin(y/2),z:0,w:Math.cos(y/2)});
@@ -225,7 +236,7 @@ function addBlock(d){
   const k={b,c,mesh,mat:d.c,m:d.m,th:d.th??0,l:d.l,base:d.g??d.l===0,y:d.r??d.y,hx:d.hx??d.x,hz:d.hz??d.z,v:0};
   mesh.userData.k=k;blocks.push(k);byCol.set(c.handle,k);return k}
 
-function reset(snap){
+function reset(snap,keep){
   for(const k of blocks)scene.remove(k.mesh);
   blocks=[];byCol.clear();world?.free();events?.free();
   world=new R.World({x:0,y:-GRAV,z:0});world.timestep=1/HZ;world.numSolverIterations=8;world.integrationParameters.contact_natural_frequency=120;
@@ -233,15 +244,19 @@ function reset(snap){
   desk=world.createCollider(R.ColliderDesc.cuboid(TX/2,.5,TZ/2).setTranslation(0,-.5,0).setFriction(.8));
   world.createCollider(R.ColliderDesc.cuboid(60,1,60).setTranslation(0,-18,0).setFriction(.8));
   drag=null;hover=null;snd.scrape(0);
-  if(snap){set=snap.set;Object.assign(G,{pose:0,yaw:0},snap.G,{held:null,last:null});for(const d of snap.blocks)addBlock(d);world.step(events);if(snap.held>=0)toHand(blocks[snap.held])}
+  if(!keep)past=[];
+  if(snap){set={start:'tower',...snap.set,mode:snap.set.mode??'play'};Object.assign(G,{pose:0,yaw:0},snap.G,{held:null,last:null});for(const d of snap.blocks)addBlock(d);world.step(events);if(snap.held>=0)(free()?hold:toHand)(blocks[snap.held])}
   else{
     Object.assign(G,{phase:'pull',held:null,last:null,turn:0,score:0,pose:0,yaw:0,t:0,still:0,feel:0,high:0,lean:0,record:false});
-    for(let l=0;l<set.h;l++)for(let i=0;i<3;i++){
+    if(free()&&set.start==='loose')for(let i=0;i<set.h*3;i++){          // 散放:中间留空;横屏摆在左右,竖屏摆在前后
+      const rows=Math.ceil(set.h*3/4),j=Math.floor(i/4),tall=innerWidth<innerHeight*.8,half=Math.ceil(rows/2);
+      addBlock({x:(tall?[-5.1,-1.7,1.7,5.1]:[-8.6,-5.1,5.1,8.6])[i%4]+rnd(.1),y:H/2,z:(tall?j<half?-2.8-j*1.24:2.8+(j-half)*1.24:(j-(rows-1)/2)*Math.min(1.6,16/rows))+rnd(.05),q:yawQ(rnd(.06)+(Math.random()<.5?Math.PI:0)),m:.4*(.55+Math.random()*.9),th:0,c:(Math.random()<.5?2:0)+(Math.random()<.55?1:0),l:0})}
+    else for(let l=0;l<set.h;l++)for(let i=0;i<3;i++){
       const o=(i-1)*(W+GAP)+rnd(.005),odd=l%2,red=Math.random()<.22?!odd:!!odd;
       addBlock({x:odd?o:rnd(.03),y:H*(l+.5),z:odd?rnd(.03):o,q:yawQ((odd?Math.PI/2:0)+rnd(.006)+(Math.random()<.5?Math.PI:0)),
         m:.4*(.55+Math.random()*.9),th:Math.random()*.006,c:(red?2:0)+(Math.random()<.55?1:0),l})}
   }
-  hand.low=false;hand.turn=0;cy=null;measure();say()}
+  hand.low=false;hand.turn=hand.rise=0;moving=null;if(!keep){cy=null;goHome()}measure();say()}
 
 
 /* ---------- 量一量这座塔 ---------- */
@@ -259,14 +274,18 @@ function measure(){let x=0,z=0,n=0,bx=0,bz=0,b=0;for(const k of blocks){if(k===G
   G.high=roof()*CM;G.lean=b?Math.hypot(x/n-bx/b,z/n-bz/b)*CM*10:0}
 
 /* ---------- 手:用有限的力气拿着木块，木块始终受重力和碰撞 ---------- */
-const hand={p:new T.Vector3(),q:new T.Quaternion(),path:[],x:0,z:0,low:false,turn:0,since:0,flip:new T.Quaternion(),q0:new T.Quaternion()};
+const hand={p:new T.Vector3(),q:new T.Quaternion(),path:[],x:0,y:0,z:0,d:9,touch:false,low:false,turn:0,rise:0,since:0,flip:new T.Quaternion(),q0:new T.Quaternion()};
 const XA=new T.Vector3(1,0,0),YA=new T.Vector3(0,1,0),ZA=new T.Vector3(0,0,1),qa=(v,a)=>new T.Quaternion().setFromAxisAngle(v,a);
 const POSE=[[new T.Quaternion(),'平放'],[qa(XA,Math.PI/2),'侧立'],[qa(ZA,Math.PI/2),'竖立']],FLIP=[new T.Quaternion(),qa(XA,Math.PI),qa(YA,Math.PI),qa(ZA,Math.PI)];
 const INERT=[(H*H+W*W)/12,(L*L+W*W)/12,(L*L+H*H)/12];
 const bodyQ=(k,o)=>{const q=k.b.rotation();return o.set(q.x,q.y,q.z,q.w)};
 function pose(){hand.q.setFromAxisAngle(YA,G.yaw).multiply(POSE[G.pose][0]).multiply(hand.flip)}
 function reflip(k){let best=-1;const cur=bodyQ(k,new T.Quaternion());for(const f of FLIP){const d=Math.abs(new T.Quaternion().setFromAxisAngle(YA,G.yaw).multiply(POSE[G.pose][0]).multiply(f).dot(cur));if(d>best){best=d;hand.flip=f}}pose()}
-function setPose(n){if(G.phase!=='place')return;G.pose=n%3;reflip(G.held);snd.clack(1.5);$('pose').textContent=POSE[G.pose][1]}
+/* 摆正:保留水平朝向,在三种姿势间换;歪着时先回到最接近的一种 */
+function setPose(){if(!ready())return;const k=G.held,was=reach(hand.q),q=hand.q;let best=-1,near=0;
+  for(let i=0;i<3;i++){const u=[YA,ZA,XA][i],d=Math.abs(tv.copy(u).applyQuaternion(q).y);if(d>best){best=d;near=i}}
+  tv.copy(near===2?ZA:XA).applyQuaternion(q);G.yaw=near===2?Math.atan2(tv.x,tv.z):Math.atan2(-tv.z,tv.x);
+  G.pose=best>.999?(near+1)%3:near;reflip(k);hand.y+=Math.max(0,reach(hand.q)-was);snd.clack(1.5);tell(POSE[G.pose][1])}
 
 /* 把木块的朝向拧到 goal,力矩有上限 */
 const err=new T.Quaternion(),wv=new T.Vector3(),dq=new T.Quaternion();
@@ -277,31 +296,48 @@ function twist(k,goal,cap){bodyQ(k,tq);err.copy(goal).multiply(dq.copy(tq).inver
 function carry(k){
   const p=k.b.translation(),v=k.b.linvel(),dt=1/HZ;
   if(hand.path.length){const g=hand.path[0];hand.p.copy(g);if(Math.hypot(g.x-p.x,g.y-p.y,g.z-p.z)<.45||(hand.since+=dt)>1.4){hand.path.shift();hand.since=0}}
-  else{const top=roof()+reach(hand.q)+.75;hand.p.x=hand.x;hand.p.z=hand.z;
-    if(hand.low)hand.p.y=Math.max(hand.p.y-1.9*dt,p.y-.07);                       // 慢慢放低，碰到东西只轻轻压着
-    else hand.p.y+=(top-hand.p.y)*(1-Math.exp(-dt*6))}
+  else{
+    if(hand.low)hand.y-=clamp(hand.d*1.7,1.1,7)*dt;                                // 离得远放得快,快碰到时放慢
+    hand.y=Math.max(hand.y,p.y-(hand.touch?.07:.7));                               // 碰到东西只轻轻压着
+    if(hand.goal){if(Math.hypot(hand.goal[0]-p.x,hand.goal[1]-p.z)<.4)hand.goal=null}       // 挑战模式:自动飘到塔顶空位上方
+    else{hand.x=clamp(hand.x,p.x-1.3,p.x+1.3);hand.z=clamp(hand.z,p.z-1.3,p.z+1.3)}
+    hand.p.set(hand.x,hand.y,hand.z)}
   tv.set(hand.p.x-p.x,hand.p.y-p.y,hand.p.z-p.z).multiplyScalar(11).clampLength(0,11);tv.x-=v.x;tv.y-=v.y;tv.z-=v.z;
   tv.multiplyScalar(.3).clampLength(0,3.5*GRAV/HZ);tv.y+=GRAV/HZ;k.b.applyImpulse(tv,true);twist(k,hand.path.length>1?hand.q0:hand.q,1.6)}   // 先拿远,再转
 
+/* 自由搭:就在原处拿起来,不替玩家挪地方 */
+function hold(k){
+  if(drag)drag=null;snd.scrape(0);loosen(k,false);const p=k.b.translation();
+  Object.assign(hand,{path:[],goal:null,x:p.x,y:p.y+.12,z:p.z,low:false,turn:0,rise:0,since:0,d:9,touch:false});bodyQ(k,hand.q);
+  G.held=k;G.last=null;G.phase='place';G.t=0;setTool('move');for(const j of blocks)j.b.wakeUp();say()}
+
 function toHand(k){
-  drag=null;snd.scrape(0);canvas.classList.remove('hold');k.c.setFriction(k.m);
+  drag=null;snd.scrape(0);canvas.classList.remove('hold');loosen(k,false);
   const p=k.b.translation();G.held=k;G.last=null;G.phase='place';G.t=0;G.pose=0;hand.low=false;hand.turn=0;hand.since=0;
   /* 默认朝向:顶层满三块就横过来，没满就跟着它 */
   let hi=null;for(const j of blocks)if(j!==k&&reach(j.b.rotation())<H*.7&&(!hi||j.b.translation().y>hi.b.translation().y))hi=j;
   const y=hi.b.translation().y,a=axis(hi),row=blocks.filter(j=>j!==k&&Math.abs(j.b.translation().y-y)<.25);
-  G.yaw=Math.atan2(-a.z,a.x)+(row.length>2?Math.PI/2:0);reflip(k);bodyQ(k,hand.q0);$('pose').textContent=POSE[0][1];
+  G.yaw=Math.atan2(-a.z,a.x)+(row.length>2?Math.PI/2:0);reflip(k);bodyQ(k,hand.q0);hand.d=9;hand.touch=false;setTool('move');
   const c=hi.b.translation(),n=Math.hypot(p.x,p.z)||1,out=Math.max(n,5)/n,Y=Math.max(p.y,.8),up=roof()+1.2;
   hand.path=[new T.Vector3(p.x*out,Y,p.z*out),new T.Vector3(p.x*out,up,p.z*out)];hand.p.set(p.x,p.y,p.z);
   let x=0,z=0;for(const j of row){const q=j.b.translation();x+=q.x/row.length;z+=q.z/row.length}
   /* 没满的一层:先悬在空位上方 */
   if(row.length<3){const ax=-a.z,az=a.x;let best=-9;for(const o of[-1,0,1]){const cx=o*(W+.03)*ax,cz=o*(W+.03)*az;let d=9;for(const j of row){const q=j.b.translation();d=Math.min(d,Math.abs((cx-q.x)*ax+(cz-q.z)*az))}if(d>.8&&-Math.abs(o)>best){best=-Math.abs(o);x=cx;z=cz}}}
-  hand.x=x;hand.z=z;for(const j of blocks)j.b.wakeUp();snd.clack(3);say()}
+  hand.x=x;hand.z=z;hand.y=roof()+H/2+.75;hand.goal=[x,z];for(const j of blocks)j.b.wakeUp();snd.clack(3);say()}
 
 const ready=()=>G.phase==='place'&&!hand.path.length;
-function lower(){if(ready()&&!hand.low){hand.low=true;hand.since=performance.now();hand.p.y=G.held.b.translation().y}}
-function letGo(){if(!hand.low)return;hand.low=false;
-  if(performance.now()-hand.since<220){hand.since=0;tell('要按住，木块才会慢慢放低');return}
-  hand.since=0;hand.turn=0;const k=G.held;G.held=null;G.last=k;G.phase='settle';G.t=G.still=0;say()}
+function lower(){if(ready()&&!hand.low){hand.low=true;hand.since=performance.now();hand.y=G.held.b.translation().y}}
+function letGo(){if(hand.low)put()}                                // 轻点就是就地松手,按住则先放低
+function put(){const k=G.held;if(!k)return;const p=k.b.translation();hand.low=false;hand.turn=hand.rise=0;moving=null;G.held=null;canvas.classList.remove('hold');
+  if(free()){k.hx=p.x;k.hz=p.z;G.phase='pull'}else{G.last=k;G.phase='settle';G.t=G.still=0}say()}
+
+/* ---------- 自由搭:加、收、撤销 ---------- */
+const mark=()=>{if(free()){past.push(pack());if(past.length>40)past.shift()}};
+function add(){if(!free()||G.held&&G.phase==='place')return;if(blocks.length>=90)return tell('桌上最多 90 块');mark();
+  const k=addBlock({x:0,y:roof()+1.5,z:0,q:yawQ(view.a),m:.4*(.55+Math.random()*.9),th:0,c:(Math.random()<.5?2:0)+(Math.random()<.55?1:0),l:99});hold(k)}
+function bin(){const k=G.held;if(!free()||G.phase!=='place'||!k)return;put();scene.remove(k.mesh);byCol.delete(k.c.handle);world.removeRigidBody(k.b);blocks.splice(blocks.indexOf(k),1);for(const j of blocks)j.b.wakeUp();say()}
+function undo(){if(free()&&past.length)reset(past.pop(),true)}
+let tool='move';function setTool(t){tool=t;for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.t===t);hint=''}
 
 function scored(){
   const k=G.last;G.last=null;
@@ -313,149 +349,174 @@ function scored(){
   say()}
 
 function collapse(){
-  if(G.held)G.held.c.setFriction(G.held.m);
-  G.held=G.last=null;hand.low=false;hand.turn=0;hand.path=[];drag=null;hover=null;snd.scrape(0);canvas.classList.remove('hold');G.phase='fall';G.t=0;say()}
+  if(G.held)loosen(G.held,false);
+  G.held=G.last=null;hand.low=false;hand.turn=0;hand.path=[];drag=moving=null;hover=null;snd.scrape(0);canvas.classList.remove('hold');G.phase='fall';G.t=0;say()}
 
 /* ---------- 文案与界面 ---------- */
 function say(){
-  const solo=set.p===1,me=solo?'':`玩家 ${G.turn+1}：`,p=G.phase;
-  $('msg').textContent=p==='pull'?me+(G.held?'继续拉，或换一块试试':'抽出一块松动的积木'):p==='place'?me+'放回塔上，位置随你':p==='settle'?'稳住……':'塔倒了';
-  $('num').textContent=G.score;$('best').textContent=solo&&bests[set.h]?`最高 ${bests[set.h]}`:'块已叠上';
-  $('tools').hidden=p!=='place';
+  const fr=free(),solo=fr||set.p===1,me=solo?'':`玩家 ${G.turn+1}：`,p=G.phase;
+  $('msg').textContent=p==='pull'?me+(fr?'随便抓一块':G.held?'继续拉，或换一块试试':'抽出一块松动的积木'):p==='place'?me+(fr?'拿在手里，放哪都行':'放回塔上，位置随你'):p==='settle'?'稳住……':'塔倒了';
+  $('num').textContent=fr?G.high.toFixed(1):G.score;$('best').textContent=fr?'厘米高':solo&&bests[set.h]?`最高 ${bests[set.h]}`:'块已叠上';
+  $('tools').hidden=p!=='place';$('idle').hidden=!fr||p==='place';$('bin').hidden=!fr;$('undo').disabled=!past.length;
   $('who').hidden=solo;$('who').innerHTML=solo?'':Array.from({length:set.p},(_,i)=>`<li${i===G.turn?' aria-current="true"':''}>玩家 ${i+1}</li>`).join('');
   hint=''}
 let hint='',noteT=0;
 function sub(){
   let h;
   if(noteT>0)h=note;
-  else if(drag){const f=G.feel;h=`<i><b style="width:${Math.round(clamp(f/6,0.04,1)*100)}%"></b></i>${f<2.2?'很松':f<3.7?'有点紧，慢一点':'很紧，小心带动旁边的'}`}
-  else if(G.phase==='place')h=hand.low?(touching2()?'碰到了，可以松手':'慢慢放低……'):touch?'拖动木块对准，再按住放低':'移动对准，滚轮旋转，按住左键放低';
-  else h=`塔高 ${G.high.toFixed(1)} 厘米，重心偏 ${G.lean.toFixed(0)} 毫米`;
+  else if(drag){const f=G.feel;h=`<i><b style="width:${Math.round(clamp(f/5,0.04,1)*100)}%"></b></i>${f<1.5?'很松':f<3?'有点紧，慢一点':'很紧，小心带动旁边的'}`}
+  else if(G.phase==='place')h=hand.low?(hand.touch?'碰到了，可以松手':'慢慢放低……'):touch?{move:'拖动木块，前后左右走',lift:'拖动木块，上下走',turn:'拖动木块，转到任意角度'}[tool]:'左键拖移动，右键拖转动，滚轮升降';
+  else h=free()?`${blocks.length} 块积木，拖动抓起，轻点敲一下`:`塔高 ${G.high.toFixed(1)} 厘米，重心偏 ${G.lean.toFixed(0)} 毫米`;
   if(h!==hint)$('sub').innerHTML=hint=h}
-const touching2=()=>G.held&&blocks.some(j=>j!==G.held&&touching(j.c,G.held.c));
 let note='';const tell=s=>{note=s;noteT=2.2};
 
 const radios=(id,name,opts)=>$(id).insertAdjacentHTML('beforeend',opts.map(([v,t])=>`<label><input type="radio" name="${name}" id="${name}${v}" value="${v}"><span>${t}</span></label>`).join(''));
-radios('fp','p',[[1,'单人'],[2,'2 人'],[3,'3 人'],[4,'4 人']]);radios('fh','h',[[10,'10 层'],[12,'12 层'],[15,'15 层']]);
+radios('fm','mode',[['free','自由搭'],['play','挑战']]);radios('fs','start',[['tower','积木塔'],['loose','散在桌上']]);radios('fp','p',[[1,'单人'],[2,'2 人'],[3,'3 人'],[4,'4 人']]);radios('fh','h',[[10,'10 层'],[12,'12 层'],[15,'15 层']]);
+const fields=()=>{const fr=$('modefree').checked;$('fs').hidden=!fr;$('fp').hidden=fr;if($('dt').textContent==='新局')$('dp').textContent=fr?'没有输赢。抓任意一块，放到任何地方。':'抽一块，叠回塔上。谁碰倒塔，谁就输。'};
+$('fm').addEventListener('change',()=>fields());
 function panel(over){
   $('dt').textContent=over?'塔倒了':'新局';
-  $('dp').textContent=!over?'谁碰倒塔，谁就输。':set.p===1?(G.score?`你叠上了 ${G.score} 块。`+(G.record?'这是新纪录。':bests[set.h]?`最高纪录是 ${bests[set.h]} 块。`:''):'一块都没叠上。先轻轻推一推，找松的那块。'):`玩家 ${G.turn+1} 碰倒了塔。大家一共叠上了 ${G.score} 块。`;
+  $('dp').textContent=!over?'':set.p===1?(G.score?`你叠上了 ${G.score} 块。`+(G.record?'这是新纪录。':bests[set.h]?`最高纪录是 ${bests[set.h]} 块。`:''):'一块都没叠上。先轻轻推一推，找松的那块。'):`玩家 ${G.turn+1} 碰倒了塔。大家一共叠上了 ${G.score} 块。`;
   $('go').textContent=over?'再来一局':'开始';$('close').textContent=over?'看看现场':'返回';
-  $('p'+set.p).checked=$('h'+set.h).checked=true;if(!$('dlg').open)$('dlg').showModal();$('go').focus()}
-$('f').addEventListener('submit',e=>{e.preventDefault();const d=new FormData(e.target);set={p:+d.get('p'),h:+d.get('h')};store.set('diedie.set',set);$('dlg').close();reset()});
+  for(const n of['mode','start','p','h'])$(n+set[n]).checked=true;fields();if(!$('dlg').open)$('dlg').showModal();$('go').focus()}
+$('f').addEventListener('submit',e=>{e.preventDefault();const d=new FormData(e.target);set={mode:d.get('mode'),start:d.get('start'),p:+d.get('p'),h:+d.get('h')};store.set('diedie.set',set);$('dlg').close();reset()});
 $('close').onclick=()=>$('dlg').close();
 $('new').onclick=()=>panel(false);
 const press=(id,on,off)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();snd.wake();try{b.setPointerCapture(e.pointerId)}catch{}on()});for(const t of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,off);
   b.addEventListener('contextmenu',e=>e.preventDefault());b.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')){e.preventDefault();if(!e.repeat)on()}});b.addEventListener('keyup',off);b.addEventListener('blur',off)};
-press('drop',lower,letGo);press('tl',()=>hand.turn=1,()=>hand.turn=0);press('tr',()=>hand.turn=-1,()=>hand.turn=0);
-$('pose').onclick=()=>setPose(G.pose+1);
+press('drop',lower,letGo);
+$('pose').onclick=setPose;$('high').onclick=()=>{if(ready())hand.y=roof()+reach(hand.q)+.75};$('bin').onclick=bin;$('add').onclick=add;$('undo').onclick=undo;$('home').onclick=()=>goHome();
+$('seg').onclick=e=>{const t=e.target.dataset.t;if(t)setTool(t)};
 $('how').onclick=()=>$('help').showModal();$('hc').onclick=()=>$('help').close();
 const sndUI=()=>{$('snd').textContent='声音：'+(snd.on?'开':'关');$('snd').setAttribute('aria-pressed',snd.on)};sndUI();
 $('snd').onclick=()=>{snd.on=!snd.on;store.set('diedie.sound',snd.on);sndUI();snd.wake()};
 
 /* ---------- 镜头 ---------- */
-const view={a:.62,p:.3,z:1};let camTop=0,cy=null,cd=0,cp=.3;
+const HOME={a:.62,p:.3,z:1,x:0,y:0,z0:0},view={...HOME};
+const goHome=()=>Object.assign(view,HOME,free()&&set.start==='loose'?{a:0,p:.88}:{});
+let camTop=0,shade=0,cy=null,cd=0,cp=.3;
 function camera(dt){
-  const top=G.phase==='fall'?camTop:(camTop=Math.max(roof(),set.h*H)),pl=G.phase==='place',asp=innerWidth/innerHeight,tan=Math.tan(cam.fov*Math.PI/360);
-  const fit=Math.max((top+5)/2/tan,4.3/(tan*asp))*view.z,rise=pl?reach(hand.q)-H/2:0,ty=pl?top-1.3+rise:top/2-.7,tp=pl?Math.max(view.p,.5):view.p,td=pl?fit*.8+rise*2:fit;
+  const W0=innerWidth,H0=innerHeight,bar=$('bar').offsetHeight+30,top=G.phase==='fall'?camTop:(camTop=Math.max(roof(),free()?4:set.h*H)),pl=!free()&&G.phase==='place',tan=Math.tan(cam.fov*Math.PI/360);
+  shade=shade&&!calm?shade+(bar-shade)*(1-Math.exp(-dt*7)):bar;cam.setViewOffset(W0,H0,0,Math.min(shade,H0*.4)*.5-26,W0,H0);    // 画面中心让开底栏
+  const wide=free()&&set.start==='loose'?(W0<H0*.8?7:10.6):4.3,room=Math.max(.45,1-(shade+40)/H0);
+  const fit=Math.max((wide>5?21:top+2.6)/2/tan/room,wide/(tan*W0/H0))*view.z,rise=pl?reach(hand.q)-H/2:0,ty=(pl?top-1.3+rise:top/2)+view.y,tp=pl?Math.max(view.p,.5):view.p,td=pl?fit*.8+rise*2:fit;
   const s=cy===null||calm?1:1-Math.exp(-dt*5);if(cy===null)cy=ty;
   cy+=(ty-cy)*s;cd=cd?cd+(td-cd)*s:td;cp+=(tp-cp)*(calm?1:1-Math.exp(-dt*9));
-  cam.position.set(Math.sin(view.a)*Math.cos(cp)*cd,cy+Math.sin(cp)*cd,Math.cos(view.a)*Math.cos(cp)*cd);
-  cam.position.x=clamp(cam.position.x,-40,40);cam.position.z=clamp(cam.position.z,-40,40);
-  cam.lookAt(0,cy,0);cam.updateMatrixWorld()}
+  cam.position.set(clamp(view.x+Math.sin(view.a)*Math.cos(cp)*cd,-40,40),Math.max(.5,cy+Math.sin(cp)*cd),clamp(view.z0+Math.cos(view.a)*Math.cos(cp)*cd,-40,40));
+  cam.lookAt(view.x,cy,view.z0);cam.updateMatrixWorld()}
 const size=()=>{ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',size);size();
 
 /* ---------- 输入 ---------- */
 const ray=new T.Raycaster(),ndc=new T.Vector2(),V=new T.Vector3(),plane=new T.Plane(new T.Vector3(0,1,0),0);
-let drag=null,hover=null,over=null,hit=null,orbit=null,moving=false,touch=matchMedia('(pointer:coarse)').matches;const ptr=new Map();
+let drag=null,hover=null,over=null,hit=null,orbit=null,moving=null,touch=matchMedia('(pointer:coarse)').matches;const ptr=new Map();
 const cast=(x,y)=>{ndc.set(x/innerWidth*2-1,1-y/innerHeight*2);ray.setFromCamera(ndc,cam)};
 const pick=(x,y)=>{cast(x,y);const h=ray.intersectObjects(blocks.map(k=>k.mesh),false)[0];return h?{k:h.object.userData.k,p:h.point,n:h.face.normal.clone().transformDirection(h.object.matrixWorld)}:null};
 const px=(x,y,z)=>{V.set(x,y,z).project(cam);return[(V.x+1)/2*innerWidth,(1-V.y)/2*innerHeight]};
-const stay=()=>{const n=Math.hypot(hand.x,hand.z);if(n>5){hand.x*=5/n;hand.z*=5/n}};
-function aimAt(x,y){cast(x,y);plane.constant=-roof();if(ray.ray.intersectPlane(plane,V)){hand.x=V.x;hand.z=V.z;stay()}}
+const stay=()=>{hand.x=clamp(hand.x,-14,14);hand.z=clamp(hand.z,-11,11);hand.y=clamp(hand.y,.15,roof()+9)};
+const can=k=>free()||canPull(k);
 const perPx=p=>innerHeight/(2*Math.tan(cam.fov*Math.PI/360)*cam.position.distanceTo(V.set(p.x,p.y,p.z)));            // 每单位长度的像素
 /* 屏幕位移换成水平面上的位移 */
 const flatten=(dx,dy,u)=>{const e=Math.max(Math.sin(cp),.3),r=dx/u,b=dy/(u*e),c=Math.cos(view.a),s=Math.sin(view.a);return[r*c+b*s,-r*s+b*c]};
-function own(k){if(G.held&&G.held!==k)G.held.c.setFriction(G.held.m);G.held=k}
+/* 捏着抽的木块一直在微微晃动,摩擦比静止时小 */
+const loosen=(k,on)=>{k.c.setFriction(on?k.m*.6:k.m);k.c.setFrictionCombineRule(on?R.CoefficientCombineRule.Min:R.CoefficientCombineRule.Average)};
+function own(k){if(G.held&&G.held!==k)loosen(G.held,false);G.held=k}
 
 function grab(k,x,y,hit){
+  mark();
+  if(free()){const q=k.b.translation();if(Math.hypot(q.x-k.hx,q.z-k.hz)>2.2){k.hx=q.x;k.hz=q.z}
+    if(!above(k).length){hold(k);moving='move';canvas.classList.add('hold');return}}            // 上面没压东西,直接拿起来
   const p=k.b.translation(),a=axis(k),o=px(p.x,p.y,p.z),q=px(p.x+a.x,p.y,p.z+a.z),dx=q[0]-o[0],dy=q[1]-o[1],len=Math.hypot(dx,dy)||1,u=perPx(p),n={x:-a.z,z:a.x};
   const s0=(p.x-k.hx)*a.x+(p.z-k.hz)*a.z,l0=(p.x-k.hx)*n.x+(p.z-k.hz)*n.z,hx=hit.x-p.x,hz=hit.z-p.z;
   own(k);drag={k,a,n,x,y,u,s0,l0,s:s0,to:s0,lat:l0,dx:dx/len,dy:dy/len,ppu:Math.max(len,u*.45),ga:hx*a.x+hz*a.z,gn:(hx*n.x+hz*n.z)*.5,q:bodyQ(k,new T.Quaternion())};
-  G.feel=0;k.c.setFriction(k.m*.5);k.b.wakeUp();canvas.classList.add('hold');say()}
-function release(){if(!drag)return;drag.k.c.setFriction(drag.k.m);drag=null;snd.scrape(0);canvas.classList.remove('hold')}
+  G.feel=0;loosen(k,true);k.b.wakeUp();canvas.classList.add('hold');say()}
+function release(){if(!drag)return;loosen(drag.k,false);drag=null;snd.scrape(0);canvas.classList.remove('hold')}
 /* 敲:沿被敲那一面的反方向给一个冲量 */
-function tap(h){const k=h.k,d=h.n;if(Math.abs(d.y)>.7)return;const m=Math.hypot(d.x,d.z),J=7;if(canPull(k)){own(k);say()}
+function tap(h){const k=h.k,d=h.n;if(Math.abs(d.y)>.7)return;const m=Math.hypot(d.x,d.z),J=7;mark();if(!free()&&canPull(k))own(k);say();
   k.b.applyImpulseAtPoint({x:-d.x/m*J,y:0,z:-d.z/m*J},{x:h.p.x,y:k.b.translation().y,z:h.p.z},true);snd.clack(7)}
 
 canvas.addEventListener('pointerdown',e=>{
   snd.wake();touch=e.pointerType!=='mouse';ptr.set(e.pointerId,[e.clientX,e.clientY]);try{canvas.setPointerCapture(e.pointerId)}catch{}
-  if(ptr.size>1){release();hit=null;moving=false;orbit=null;return}
-  const x=e.clientX,y=e.clientY;orbit={x,y};moving=false;hit=null;
-  if(G.phase==='pull'&&e.button===0){const h=pick(x,y);if(h){hit={...h,x,y,t:performance.now()};orbit=null}}
-  else if(G.phase==='place'){
-    if(!touch){if(e.button===0){orbit=null;aimAt(x,y);lower()}}
-    else{const p=G.held.mesh.position,q=px(p.x,p.y,p.z);if(Math.hypot(q[0]-x,q[1]-y)<Math.max(120,innerWidth*.28)){moving=true;orbit=null}}}
+  if(ptr.size>1){release();hit=moving=orbit=null;return}
+  const x=e.clientX,y=e.clientY,right=e.button===2;orbit={x,y,pan:right};moving=hit=null;
+  if(G.phase==='pull'&&!right){const h=pick(x,y);if(h){hit={...h,x,y,t:performance.now()};orbit=null}}
+  else if(ready()){const p=G.held.mesh.position,q=px(p.x,p.y,p.z),near=Math.hypot(q[0]-x,q[1]-y)<(touch?100:70)||pick(x,y)?.k===G.held;
+    if(right||near){moving=right?'turn':e.shiftKey?'lift':tool;orbit=null;if(hand.goal){const q=G.held.b.translation();hand.x=q.x;hand.z=q.z;hand.goal=null}canvas.classList.add('hold')}}
 });
+/* 平移视角 */
+const pan=(mx,my)=>{const u=perPx(V2.set(view.x,cy,view.z0)),c=Math.cos(view.a),s=Math.sin(view.a);view.x=clamp(view.x-mx/u*c,-12,12);view.z0=clamp(view.z0+mx/u*s,-12,12);view.y=clamp(view.y+my/u,-9,12)},V2=new T.Vector3();
 canvas.addEventListener('pointermove',e=>{
   const x=e.clientX,y=e.clientY,o=ptr.get(e.pointerId),mx=o?x-o[0]:0,my=o?y-o[1]:0;
-  if(o&&ptr.size>1){const[a,b]=[...ptr.values()],d0=Math.hypot(a[0]-b[0],a[1]-b[1]);view.a-=mx*.003;o[0]=x;o[1]=y;view.z=clamp(view.z*d0/(Math.hypot(a[0]-b[0],a[1]-b[1])||1),.4,1.5);return}
+  if(o&&ptr.size>1){const[a,b]=[...ptr.values()],d0=Math.hypot(a[0]-b[0],a[1]-b[1]);pan(mx/2,my/2);o[0]=x;o[1]=y;view.z=clamp(view.z*d0/(Math.hypot(a[0]-b[0],a[1]-b[1])||1),.25,1.8);return}
   if(o){o[0]=x;o[1]=y}
-  if(hit&&Math.hypot(x-hit.x,y-hit.y)>5){const h=hit;hit=null;if(canPull(h.k))grab(h.k,h.x,h.y,h.p);else tell('最上面两层只能敲，不能抽')}
+  if(hit&&Math.hypot(x-hit.x,y-hit.y)>5){const h=hit;hit=null;if(can(h.k))grab(h.k,h.x,h.y,h.p);else tell('最上面两层只能敲，不能抽');if(moving)return}
   if(drag){const dx=x-drag.x,dy=y-drag.y,[wx,wz]=flatten(dx,dy,drag.u);
-    drag.to=clamp(drag.s0+(dx*drag.dx+dy*drag.dy)/drag.ppu,-3.7,3.7);drag.lat=drag.l0+clamp((wx*drag.n.x+wz*drag.n.z)*.6,-1,1);return}
-  if(moving&&ready()){const[wx,wz]=flatten(mx,my,perPx(G.held.mesh.position));hand.x+=wx;hand.z+=wz;stay();return}
-  if(orbit&&o){view.a-=mx*.008;view.p=clamp(view.p+my*.006,.09,1.2);return}
-  if(e.pointerType==='mouse'){if(G.phase==='place')aimAt(x,y);else if(G.phase==='pull'&&!o){const h=pick(x,y);if(h?.k!==over){over=h?.k;hover=over&&canPull(over)?over:null}canvas.classList.toggle('hot',!!h)}}
+    drag.to=clamp(drag.s0+(dx*drag.dx+dy*drag.dy)/drag.ppu,-4,4);drag.lat=clamp(drag.l0+wx*drag.n.x+wz*drag.n.z,-4,4);return}
+  if(moving){if(!ready())return;const u=perPx(G.held.mesh.position),c=Math.cos(view.a),s=Math.sin(view.a);
+    if(moving==='move'){const[wx,wz]=flatten(mx,my,u);hand.x+=wx;hand.z+=wz}
+    else if(moving==='lift'){hand.y-=my/u;hand.x+=mx/u*c;hand.z-=mx/u*s}
+    else hand.q.premultiply(tq.setFromAxisAngle(YA,mx*.01)).premultiply(tq.setFromAxisAngle(tv.set(c,0,-s),my*.01)).normalize();
+    stay();return}
+  if(orbit&&o){if(orbit.pan)pan(mx,my);else{view.a-=mx*.008;view.p=clamp(view.p+my*.006,.03,1.5)}return}
+  if(e.pointerType==='mouse'&&!o){const h=pick(x,y);if(G.phase==='pull'){if(h?.k!==over){over=h?.k;hover=over&&can(over)?over:null}canvas.classList.toggle('hot',!!h)}else canvas.classList.toggle('hot',!!h&&h.k===G.held)}
 });
 const up=e=>{if(!ptr.delete(e.pointerId))return;
   if(drag)release();
   else if(hit&&e.type==='pointerup'&&performance.now()-hit.t<450)tap(hit);
-  if(e.pointerType==='mouse'&&hand.low)letGo();
-  hit=orbit=over=null;moving=false;hover=null};
+  else if(moving&&moving!=='turn'&&ready()&&hand.d<.16)put();       // 已经挨着下面了,松开就放好
+  hit=orbit=over=moving=null;hover=null;canvas.classList.remove('hold')};
 canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
 canvas.addEventListener('pointerleave',()=>{hover=null});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('wheel',e=>{e.preventDefault();if(G.phase==='place'){G.yaw+=clamp(e.deltaY,-60,60)*.0022;pose()}else view.z=clamp(view.z*Math.exp(e.deltaY*.001),.4,1.5)},{passive:false});
-canvas.addEventListener('keydown',e=>{const k=e.key;
-  if(k==='ArrowLeft')view.a-=.12;else if(k==='ArrowRight')view.a+=.12;else if(k==='ArrowUp')view.p=clamp(view.p+.08,.09,1.15);else if(k==='ArrowDown')view.p=clamp(view.p-.08,.09,1.15);
-  else if(k==='+'||k==='=')view.z=clamp(view.z*.92,.5,1.5);else if(k==='-')view.z=clamp(view.z*1.08,.5,1.5);else if(k===' '||k==='Enter'){if(!e.repeat)lower()}else if(k==='q'||k==='Q')hand.turn=1;else if(k==='e'||k==='E')hand.turn=-1;else if(k==='f'||k==='F'){if(!e.repeat)setPose(G.pose+1)}else return;e.preventDefault()});
-canvas.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')letGo();else if(/^[qe]$/i.test(e.key))hand.turn=0});
-canvas.addEventListener('blur',()=>{hand.turn=0;letGo()});
+canvas.addEventListener('dblclick',e=>{if(!pick(e.clientX,e.clientY))goHome()});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(ready()&&!e.ctrlKey){hand.y-=clamp(e.deltaY,-120,120)*.005;stay()}else view.z=clamp(view.z*Math.exp(clamp(e.deltaY,-120,120)*.001),.25,1.8)},{passive:false});
+addEventListener('keydown',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key,btn=e.target.closest?.('button');
+  if(document.querySelector('dialog[open]')||btn&&(k===' '||k==='Enter'))return;
+  if((e.ctrlKey||e.metaKey)&&k==='z')undo();else if(e.ctrlKey||e.metaKey||e.altKey)return;
+  else if(k==='ArrowLeft')view.a-=.12;else if(k==='ArrowRight')view.a+=.12;else if(k==='ArrowUp')view.p=clamp(view.p+.08,.03,1.5);else if(k==='ArrowDown')view.p=clamp(view.p-.08,.03,1.5);
+  else if(k==='+'||k==='=')view.z=clamp(view.z*.92,.25,1.8);else if(k==='-')view.z=clamp(view.z*1.08,.25,1.8);
+  else if(k===' '||k==='Enter'){if(!e.repeat)lower()}else if(k==='q')hand.turn=1;else if(k==='e')hand.turn=-1;else if(k==='w')hand.rise=1;else if(k==='s')hand.rise=-1;
+  else if(k==='f'){if(!e.repeat)setPose()}else if(k==='n'){if(!e.repeat)add()}else if(k==='Delete'||k==='Backspace')bin();else if(k>='1'&&k<='3')setTool(['move','lift','turn'][k-1]);else return;e.preventDefault()});
+addEventListener('keyup',e=>{const k=e.key.toLowerCase();if((k===' '||k==='enter')&&!e.target.closest?.('button'))letGo();else if(k==='q'||k==='e')hand.turn=0;else if(k==='w'||k==='s')hand.rise=0});
+addEventListener('blur',()=>{hand.turn=hand.rise=0;hand.low=false});
 
 /* ---------- 物理步进 ---------- */
 function tick(){
   if(drag){                                                        // 手指捏在哪里，力就作用在哪里；力有上限
     const{k,a,n}=drag,p=k.b.translation(),v=k.b.linvel(),F=GRAV/HZ,s=(p.x-k.hx)*a.x+(p.z-k.hz)*a.z,l=(p.x-k.hx)*n.x+(p.z-k.hz)*n.z,sp=v.x*a.x+v.z*a.z;
-    const J=clamp((clamp((drag.to-s)*7,-3.6,3.6)-sp)*.9,-20*F,20*F),N=clamp((clamp((drag.lat-l)*8,-3,3)-(v.x*n.x+v.z*n.z))*.2,-2.5*F,2.5*F);
+    /* 顺着长边拉时横向只轻轻带一点;明显横着拖,横向才给足力气 */
+    const ds=Math.abs(drag.to-drag.s0),dl=Math.abs(drag.lat-drag.l0),w=clamp((dl/(dl+ds+.05)-.5)/.2,0,1),cap=(2.5+17.5*w)*F,ga=drag.ga*(1-w);
+    const J=clamp((clamp((drag.to-s)*7,-3.6,3.6)-sp)*.9,-20*F,20*F),N=clamp((clamp((drag.lat-l)*7,-3.2,3.2)-(v.x*n.x+v.z*n.z))*(.2+.7*w),-cap,cap);
     k.b.applyImpulseAtPoint({x:J*a.x,y:0,z:J*a.z},{x:p.x+n.x*drag.gn,y:p.y,z:p.z+n.z*drag.gn},true);
-    k.b.applyImpulseAtPoint({x:N*n.x,y:0,z:N*n.z},{x:p.x+a.x*drag.ga,y:p.y,z:p.z+a.z*drag.ga},true);
-    if(Math.abs(s)>1){k.b.applyImpulse({x:0,y:F-v.y*.3,z:0},true);twist(k,drag.q,1.6)}          // 重心出塔后由手托住
-    drag.s=s;G.feel+=(Math.abs(J)/F-G.feel)*.02;snd.scrape(Math.abs(sp));
-    if(Math.abs(s)>OUT)toHand(k)
+    k.b.applyImpulseAtPoint({x:N*n.x,y:0,z:N*n.z},{x:p.x+a.x*ga,y:p.y,z:p.z+a.z*ga},true);
+    if(Math.abs(s)>1||Math.abs(l)>.45){k.b.applyImpulse({x:0,y:F-v.y*.3,z:0},true);twist(k,drag.q,1.6)}          // 重心出塔后由手托住
+    drag.s=s;G.feel+=(Math.max(Math.abs(J),Math.abs(N))/F-G.feel)*.02;snd.scrape(Math.hypot(v.x,v.z));
+    const clear=(drag.n0=(drag.n0||0)+1)%12===0&&Math.hypot(s-drag.s0,l-drag.l0)>.8&&!above(k).length&&!blocks.some(j=>j!==k&&touching(j.c,k.c));
+    if(clear||Math.abs(s)>OUT){if(free()){hold(k);moving='move'}else toHand(k)}
   }else if(G.phase==='place'&&G.held)carry(G.held);
   for(const k of blocks){const v=k.b.linvel();k.v=Math.hypot(v.x,v.y,v.z)}
   world.step(events);
   events.drainCollisionEvents((a,b,on)=>{if(!on)return;const v=Math.max(byCol.get(a)?.v||0,byCol.get(b)?.v||0);if(v>1.1)snd.clack(v)})}
 
-const Q=new T.Quaternion(),UP=new T.Vector3(0,1,0),mid=new T.Vector3(),end=new T.Vector3();
+const SLIM=new R.Cuboid(L/2-.03,H/2-.03,W/2-.03);                  // 略小一圈,侧面蹭到不算落下
 let acc=0,prev=performance.now();
 function update(dt){
   G.t+=dt;noteT-=dt;
   acc=Math.min(acc+dt*(G.phase==='fall'&&G.t<1.6&&!calm?.35:1),9/HZ);
   while(acc>=1/HZ){tick();acc-=1/HZ}
   if(G.phase!=='fall'){
-    if(fallen())collapse();
+    if(free()){for(const k of blocks)if(k!==G.held&&k.b.translation().y<-14&&k.v<1){k.b.setTranslation({x:rnd(8),y:1.2,z:7.8},true);k.b.setRotation(yawQ(0),true);k.b.setAngvel({x:0,y:0,z:0},true)}}   // 掉到地上的捡回桌边
+    else if(fallen())collapse();
     else if(G.phase==='pull'&&G.held&&!drag&&!G.held.base&&onDesk(G.held)&&G.held.v<1)toHand(G.held);   // 自己抽的那块掉桌上，捡起来继续
     else if(G.phase==='settle'){let m=0;for(const k of blocks)m=Math.max(m,k.v);G.still=m<.15?G.still+dt:0;if(G.t>.4&&G.still>.3||G.t>4)scored()}
   }else if(!G.told&&G.t>3){G.told=true;panel(true)}
-  if(G.phase!=='fall'){G.told=false;if((G.mt=(G.mt??0)-dt)<0){G.mt=.2;measure()}}
-  if(hand.turn&&G.phase==='place'){G.yaw+=hand.turn*1.5*dt;pose()}
+  if(G.phase!=='fall'){G.told=false;if((G.mt=(G.mt??0)-dt)<0){G.mt=.2;measure();if(free())$('num').textContent=G.high.toFixed(1)}}
+  if(ready()){if(hand.turn)hand.q.premultiply(tq.setFromAxisAngle(YA,hand.turn*1.5*dt));if(hand.rise){hand.y+=hand.rise*4.5*dt;stay()}}
   for(const k of blocks){k.mesh.position.copy(k.b.translation());k.mesh.quaternion.copy(k.b.rotation())}
   ghost.visible=line.visible=false;
   if(ready()){                                                     // 影子 = 此刻松手会落到的真实位置
-    const k=G.held,p=k.b.translation(),h=world.castShape(p,k.b.rotation(),{x:0,y:-1,z:0},k.c.shape,0,40,true,undefined,undefined,k.c),d=h?h.time_of_impact:0;
-    if(d>.03){ghost.visible=line.visible=true;ghost.position.set(p.x,p.y-d,p.z);ghost.quaternion.copy(k.mesh.quaternion);line.position.set(p.x,p.y,p.z);line.scale.y=d}
+    const k=G.held,p=k.b.translation(),h=world.castShape(p,k.b.rotation(),{x:0,y:-1,z:0},SLIM,0,40,true,undefined,undefined,k.c),d=h?Math.max(0,h.time_of_impact-.03):40;
+    hand.d=d;hand.touch=onDesk(k)||blocks.some(j=>j!==k&&touching(j.c,k.c));
+    if(d>.03&&d<30){ghost.visible=line.visible=true;ghost.position.set(p.x,p.y-d,p.z);ghost.quaternion.copy(k.mesh.quaternion);line.position.set(p.x,p.y,p.z);line.scale.y=d}
   }
   const f=drag?.k||(G.phase==='pull'?hover:null);rim.visible=arrows.visible=!!f;
   if(f){rim.position.copy(f.mesh.position);rim.quaternion.copy(f.mesh.quaternion);arrows.position.copy(rim.position);arrows.quaternion.copy(rim.quaternion)}
@@ -468,7 +529,7 @@ const pack=()=>({set,held:G.phase==='place'?blocks.indexOf(G.held):-1,G:{...G,he
 const hot=window.claude?.hot;hot?.snapshot?.(pack);
 const start=d=>{reset(d?.blocks?.length?d:null);$('load').remove();requestAnimationFrame(loop)};
 hot?.ready?hot.ready(start):start(hot?.data);
-window.game={G,view,px,pack,restore:reset,hand,onDesk,get blocks(){return blocks},canPull,axis,get set(){return set}};
+window.game={get drag(){return drag},G,view,px,pack,restore:reset,hand,onDesk,above,get past(){return past},get blocks(){return blocks},canPull,axis,get set(){return set}};
 }
 </script>
 </body>
