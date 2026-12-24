@@ -1,0 +1,10 @@
+{
+  "name": "diedie-le",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.15.0",
+    "three": "0.170.0"
+  }
+}

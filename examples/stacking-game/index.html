@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>红白叠叠乐</title>
-<meta name="claude:search" content="叠叠乐（抽积木、层层叠，类似 Jenga）3D 物理小游戏，中英双语。九种玩法：自由搭、经典抽积木、每日同一座塔、掷色、抢时、登高、抗震、撞塔和照图搭建。拖动红白木块抽出、移动、旋转、叠放，可单人、对电脑或 1 到 4 人轮流。画面是一张深红木桌上的红白积木塔。">
+<meta name="claude:search" content="叠叠乐（抽积木、层层叠，类似 Jenga）3D 物理小游戏，中英双语。九种玩法：自由搭、经典抽积木、每日同一座塔、掷色、抢时、登高、抗震、撞塔和照图搭建。拖动红白木块抽出、移动、旋转、叠放，可单人、对电脑或 1 到 4 人轮流，独立网站上有全球排行榜。画面是一张深红木桌上的红白积木塔。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@500;700&family=Zhi+Mang+Xing&display=swap">
 <style>
@@ -66,6 +66,15 @@ dl{margin:14px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px
 dt{font:400 27px/1.1 var(--brush);color:var(--red)}dd{margin:0;font-size:15px;line-height:1.5}
 #menu .row{position:sticky;bottom:-28px;margin:14px -26px -28px;padding:10px 26px 22px;background:var(--white)}
 [lang=en] body{font-family:system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans SC",sans-serif}
+#up{margin:14px 0 0;display:grid;gap:6px}#up label{font-weight:700}#up div{display:flex;gap:8px}#up small{font-size:13px;color:var(--mute)}
+#upName{flex:1;font:500 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:0 12px;border:2px solid var(--edge);border-radius:5px;background:#fff;color:var(--ink)}
+#upMsg{font-weight:700}#ranks{width:min(480px,100% - 32px)}#rMsg{color:var(--mute)}#rMsg:empty{display:none}
+#rm label{flex:1 1 auto}#rm span{padding:4px 12px}#rh{flex-wrap:nowrap}
+#rl{list-style:none;margin:14px 0 0;padding:0;max-height:min(340px,30vh);overflow:auto}#rl:empty{display:none}
+#rl li,#rMe{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:8px;padding:9px 10px;align-items:baseline;font-variant-numeric:tabular-nums}
+#rl li:nth-child(odd){background:var(--soft)}#rl li span:nth-child(2),#rMe span:nth-child(2){overflow-wrap:anywhere}#rl li b:last-child,#rMe b:last-child{color:var(--red)}
+#rl li.me,#rMe{background:var(--red);color:#fff;border-radius:5px}#rl li.me b:last-child,#rMe b:last-child{color:#fff}
+.btn{flex:1 1 130px;display:grid;text-align:center;place-items:center;min-height:44px;padding:0 16px;border-radius:5px;background:var(--red);color:#fff;font-weight:700;text-decoration:none;box-shadow:0 5px 0 var(--deep),0 9px 14px #2a0d0d44}
 #help{width:min(500px,100% - 32px)}
 .row{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}.row button{flex:1 1 130px}
 #big{font-size:58px;line-height:1;font-weight:700;color:var(--red);margin-top:14px;font-variant-numeric:tabular-nums}#big small{font-size:18px;color:var(--mute);margin-inline-start:8px}
@@ -74,14 +83,14 @@ dt{font:400 27px/1.1 var(--brush);color:var(--red)}dd{margin:0;font-size:15px;li
 #load progress{width:220px;height:10px;accent-color:var(--red)}
 #load p{margin:0;max-width:30em}
 @media(max-width:520px){h1{font-size:34px;padding:7px 14px 8px}header{gap:8px}nav{gap:6px}nav button{padding:0 11px}#bar{padding:11px 14px}#tools,#idle{gap:8px}#fm{grid-template-columns:1fr 1fr;gap:8px}#fm span{padding:8px 10px;font-size:13px}dialog{padding:20px 18px 24px}#menu .row{bottom:-24px;margin:14px -18px -24px;padding:8px 18px 18px}}
-@media(max-width:400px){h1{font-size:31px;padding:7px 11px 8px}nav{gap:5px}nav button{padding:0 9px;font-size:15px}}
+@media(max-width:400px){h1{font-size:31px;padding:7px 11px 8px}header{inset-inline:10px}nav{gap:5px}nav button{padding:0 7px;font-size:14px}h1{font-size:27px}}
 </style>
 </head>
 <body>
 <canvas id="view" tabindex="0"></canvas>
 <header>
   <h1>叠叠乐</h1>
-  <nav><button id="nHelp" data-i="help">手法</button><button id="nSet" data-i="setup">设置</button><button id="nMenu" class="main" data-i="modes">玩法</button></nav>
+  <nav><button id="nHelp" data-i="help">手法</button><button id="nSet" data-i="setup">设置</button><button id="nTop" data-i="ranks">排行</button><button id="nMenu" class="main" data-i="modes">玩法</button></nav>
   <div id="chips"></div>
 </header>
 <section id="bar">
@@ -105,23 +114,33 @@ dt{font:400 27px/1.1 var(--brush);color:var(--red)}dd{margin:0;font-size:15px;li
 </dialog>
 <dialog id="end" aria-labelledby="et">
   <h2 id="et"></h2><div id="big"></div><p id="ep"></p>
+  <form id="up" hidden><label for="upName" data-i="upAsk"></label><div><input id="upName" type="text" maxlength="12" autocomplete="nickname" enterkeyhint="send"><button id="upGo" data-i="upGo"></button></div><small data-i="upNote"></small></form>
+  <p id="upMsg" role="status" hidden></p>
   <div class="row"><button id="eRep" data-i="replay"></button><button id="eCopy" data-i="copy"></button><button id="eMenu" data-i="other"></button><button id="eGo" class="main"></button></div>
 </dialog>
 <dialog id="help" aria-labelledby="ht"><h2 id="ht" data-i="help"></h2><dl id="hl"></dl><div class="row"><button class="main" data-close data-i="ok"></button></div></dialog>
 <dialog id="setup" aria-labelledby="st"><h2 id="st" data-i="setup"></h2>
   <fieldset id="oLang"></fieldset><fieldset id="oQ"></fieldset><fieldset id="oSnd"></fieldset><fieldset id="oVib"></fieldset>
   <div class="row"><button class="main" data-close data-i="ok"></button></div></dialog>
+<dialog id="ranks" aria-labelledby="rt"><h2 id="rt" data-i="ranksT"></h2>
+  <div id="rOn"><fieldset id="rm"></fieldset><fieldset id="rh"></fieldset><p id="rMsg" role="status"></p><ol id="rl"></ol><p id="rMe" hidden></p></div>
+  <div id="rOff" hidden><p data-i="offT"></p></div>
+  <div class="row"><button id="rDel" data-i="del"></button><a id="rGo" class="btn" target="_blank" rel="noopener" data-i="offGo" hidden></a><button class="main" data-close data-i="ok"></button></div></dialog>
 <div id="load"><div>叠叠乐</div><progress id="pg" max="4" value="0"></progress><p id="lt">正在搬积木… Loading…</p></div>
 
 <script type="module">
 const $=i=>document.getElementById(i);
+/* ---------- 自己的网站:有排行榜,引擎也从本站加载;在 claude.ai 上不能连外部服务,只给入口 ---------- */
+const SITE='https://diedie-le.vercel.app/',online=location.host===new URL(SITE).host||/^diedie-le[\w-]*\.vercel\.app$/.test(location.host);
+
 /* ---------- 加载:两个公共 CDN,一个打不开就换另一个 ---------- */
 let done=0;const step=()=>$('pg').value=++done;
-const load=p=>{const go=c=>import(c+p),a=go('https://cdn.jsdelivr.net/npm/');
+const load=async(p,own)=>{if(online)try{const m=await import(own);step();return m}catch(e){console.warn(e)}
+  const go=c=>import(c+p),a=go('https://cdn.jsdelivr.net/npm/');
   return Promise.any([a,new Promise((r,j)=>{const b=()=>go('https://unpkg.com/').then(r,j);const w=setTimeout(b,7000);a.then(()=>clearTimeout(w),()=>{clearTimeout(w);b()})})]).then(m=>(step(),m))};
 let T,R;
 try{
-  const lib=[load('three@0.170.0/build/three.module.min.js'),load('@dimforge/rapier3d-compat@0.15.0/rapier.es.js')];
+  const lib=[load('three@0.170.0/build/three.module.min.js','/lib/three.js'),load('@dimforge/rapier3d-compat@0.15.0/rapier.es.js','/lib/rapier.js')];
   T=await lib[0];R=(await lib[1]).default;await R.init();step();
   await Promise.race([(async()=>{for(let i=0;i<20&&!(await document.fonts.load('80px "Zhi Mang Xing"','叠叠乐')).length;i++)await new Promise(r=>setTimeout(r,120))})(),new Promise(r=>setTimeout(r,2500))]).catch(()=>{});step();
   main();
@@ -147,7 +166,9 @@ const TX_={zh:{
   move:'平移',lift:'升降',turn:'转动',pose:'摆正',high:'举高',bin:'收走',drop:'放下',replay:'慢镜回放',copy:'复制战绩',copied:'已复制',other:'换个玩法',retry:'再来一局',
   view:'积木桌。拖动木块抓起，轻点敲一下，方向键转动视角。拿在手里时 W 和 S 升降，Q 和 E 旋转，F 换姿势，空格放下。',
   lang:'语言 Language',quality:'画质',qauto:'自动',qhi:'清晰',qlo:'流畅',sound:'声音',vib:'手机震动',on:'开',off:'关',
-  players:'几个人玩',p1:'单人',p0:'电脑',you:'你',cpu:'电脑',cThink:'电脑在挑……',cPull:'电脑在抽',cPlace:'电脑在放',cTry:'这块太紧，换一块',xWinCpu:'你赢了，电脑碰倒了塔。',xLoseCpu:'这局电脑赢了。',xLateCpu:'你超时了，这局电脑赢。',resumed:'接着上次的局',pn:n=>n+' 人',layers:'塔有几层',ln:n=>n+' 层',from:'开局',tower:'积木塔',loose:'散在桌上',domino:'多米诺',
+  players:'几个人玩',p1:'单人',p0:'电脑',you:'你',cpu:'电脑',cThink:'电脑在挑……',cPull:'电脑在抽',cPlace:'电脑在放',cTry:'这块太紧，换一块',xWinCpu:'你赢了，电脑碰倒了塔。',xLoseCpu:'这局电脑赢了。',xLateCpu:'你超时了，这局电脑赢。',resumed:'接着上次的局',
+  ranks:'排行',ranksT:'全球排行',upAsk:'留个名字，上全球排行',upGo:'上榜',upNote:'名字和分数所有人都能看到，请不要写真名。',upWait:'正在上传成绩……',upOk:(r,n,b,s)=>`全球第 ${r} 名，共 ${n} 人`+(s<b?`（按你的最高分 ${b} 排）`:''),upName:'名字要 1 到 12 个字，只能用文字、数字、空格和 . - _',upFail:'没连上排行榜，这局没有上传。',upNo:'这局没有计入排行榜。',
+  rWait:'正在读取……',rFail:'没连上排行榜，请稍后再试。',rNone:'还没有人上榜，来当第一个。',rAll:n=>`共 ${n} 人上榜`,del:'删除我的成绩',delSure:'再点一次确认删除',delOk:'你的成绩已全部删除。',offT:'全球排行榜在游戏的独立网站上，玩法完全一样。这个页面不能连接排行榜，最高分只记在你的设备上。',offGo:'去排行榜网站',pn:n=>n+' 人',layers:'塔有几层',ln:n=>n+' 层',from:'开局',tower:'积木塔',loose:'散在桌上',domino:'多米诺',
   who:n=>`玩家 ${n}`,me:n=>`玩家 ${n}：`,
   free:['自由搭','没有输赢，抓任意一块，放到任何地方'],play:['经典','抽一块，叠回塔上，谁碰倒谁输'],daily:['今日塔','每天一座新塔，所有人都一样，比谁叠得多'],dice:['掷色','掷到红抽红，掷到白抽白'],rush:['抢时','每一手只有 20 秒'],
   climb:['登高','3 分钟，24 块，看你能搭多高'],quake:['抗震','搭好一座塔，再看它扛得住几级'],ball:['撞塔','三颗钢球，尽量把塔撞下来'],plan:['照图搭','按黄色轮廓搭出来，共 12 关'],
@@ -165,11 +186,13 @@ const TX_={zh:{
   plans:['一扇门','双拱桥','井字塔','小金字塔','两层楼','独木擎天','长桥','台阶墙','灯塔','三脚塔','旋转楼梯','通天塔'],
   hl:[['抓','按住任意一块拖动，往哪个方向都行。上面压着东西的要慢慢抽，没压着的直接拿起来。'],['敲','轻点木块，像用指尖弹一下。从端头敲能把它顶出去，从侧面敲能修正歪斜。'],['移','选“平移”前后左右走，选“升降”上下走。电脑上可以用滚轮、W 和 S 键，或按住 Shift 拖。'],['转','选“转动”再拖，可以转到任何角度。电脑上用鼠标右键拖，或按 Q 和 E 键。'],['摆','“摆正”按钮或 F 键，在平放、侧立、竖立之间换。'],['放','轻点“放下”会自己慢慢放稳，途中再点一下就直接松手。按住则一点点放低，抬手松开。空格键一样。黄色影子是它会碰到的位置。'],['看','拖空白处转视角，双指或滚轮缩放，双指拖或右键拖空白处平移，双击空白处回正。']]
 },en:{
-  help:'Help',setup:'Settings',modes:'Modes',back:'Back',start:'Start',ok:'Got it',add:'Add block',undo:'Undo',shake:'Shake',quakeGo:'Start quake',prev:'Previous',next:'Next',again:'Restart',home:'Reset view',
+  help:'Help',setup:'Setup',modes:'Modes',back:'Back',start:'Start',ok:'Got it',add:'Add block',undo:'Undo',shake:'Shake',quakeGo:'Start quake',prev:'Previous',next:'Next',again:'Restart',home:'Reset view',
   move:'Move',lift:'Raise',turn:'Rotate',pose:'Pose',high:'To top',bin:'Remove',drop:'Let go',replay:'Slow replay',copy:'Copy result',copied:'Copied',other:'Other modes',retry:'Play again',
   view:'Block table. Drag a block to grab it, tap to nudge it, arrow keys turn the view. While holding: W and S raise and lower, Q and E rotate, F changes pose, Space lets go.',
   lang:'语言 Language',quality:'Graphics',qauto:'Auto',qhi:'Sharp',qlo:'Smooth',sound:'Sound',vib:'Vibration',on:'On',off:'Off',
-  players:'Players',p1:'Solo',p0:'CPU',you:'You',cpu:'Computer',cThink:'Computer is choosing…',cPull:'Computer is pulling',cPlace:'Computer is placing',cTry:'Too tight, trying another',xWinCpu:'You win. The computer toppled it.',xLoseCpu:'The computer wins this one.',xLateCpu:'You ran out of time. The computer wins.',resumed:'Picking up where you left off',pn:n=>String(n),layers:'Layers',ln:n=>String(n),from:'Start with',tower:'Tower',loose:'Loose blocks',domino:'Dominoes',
+  players:'Players',p1:'Solo',p0:'CPU',you:'You',cpu:'Computer',cThink:'Computer is choosing…',cPull:'Computer is pulling',cPlace:'Computer is placing',cTry:'Too tight, trying another',xWinCpu:'You win. The computer toppled it.',xLoseCpu:'The computer wins this one.',xLateCpu:'You ran out of time. The computer wins.',resumed:'Picking up where you left off',
+  ranks:'Ranks',ranksT:'World ranking',upAsk:'Add a name to join the world ranking',upGo:'Submit',upNote:'Everyone can see the name and score. Please don’t use your real name.',upWait:'Sending your score…',upOk:(r,n,b,s)=>`World rank ${r} of ${n}`+(s<b?` (by your best, ${b})`:''),upName:'Use 1 to 12 letters, numbers, spaces or . - _',upFail:'Could not reach the ranking. This score was not sent.',upNo:'This round was not counted in the ranking.',
+  rWait:'Loading…',rFail:'Could not reach the ranking. Try again later.',rNone:'Nobody is here yet. Be the first.',rAll:n=>`${n} ranked`,del:'Delete my scores',delSure:'Tap again to delete',delOk:'All your scores were deleted.',offT:'The world ranking lives on the game’s own site, with exactly the same modes. This page cannot connect to it, so your best scores stay on this device.',offGo:'Go to the ranked site',pn:n=>String(n),layers:'Layers',ln:n=>String(n),from:'Start with',tower:'Tower',loose:'Loose blocks',domino:'Dominoes',
   who:n=>`Player ${n}`,me:n=>`Player ${n}: `,
   free:['Free build','No winning or losing. Grab anything, put it anywhere'],play:['Classic','Pull one, stack it on top. Topple it and you lose'],daily:['Daily tower','A new tower each day, the same for everyone'],dice:['Color die','Roll red, pull red. Roll white, pull white'],rush:['Rush','Only 20 seconds per turn'],
   climb:['Climb','3 minutes, 24 blocks. How high can you go?'],quake:['Earthquake','Build a tower, then see what it survives'],ball:['Wrecking ball','Three steel balls. Knock it all down'],plan:['Blueprints','Match the yellow outline. 12 levels'],
@@ -301,7 +324,7 @@ const snd={ac:null,last:0,
 
 /* ---------- 对局状态 ---------- */
 let world,events,desk,deskB,blocks=[],balls=[],byCol=new Map(),past=[],slots=[];
-const G={},fresh=()=>({phase:'pull',held:null,last:null,turn:0,score:0,pose:0,yaw:0,t:0,still:0,feel:0,high:0,lean:0,record:false,why:'',left:is('climb')?180:is('rush')?20:0,began:false,die:'',balls:3,lv:0,h0:0,qt:0,amp:0,shake:0,hit:0,loser:0,okT:0,plan:G.plan??store.get('plan',0),told:false});
+const G={},fresh=()=>({phase:'pull',held:null,last:null,turn:0,score:0,pose:0,yaw:0,t:0,still:0,feel:0,high:0,lean:0,record:false,why:'',left:is('climb')?180:is('rush')?20:0,began:false,die:'',balls:3,lv:0,h0:0,qt:0,amp:0,shake:0,hit:0,loser:0,okT:0,plan:G.plan??store.get('plan',0),told:false,asked:false,round:'',run:'',board:'',offered:false,upForm:false,upMsg:''});
 const layers=()=>is('daily')?12:set.h,loose=()=>is('climb','quake','plan')||sand()&&set.start!=='tower';
 const yawQ=y=>({x:0,y:Math.sin(y/2),z:0,w:Math.cos(y/2)});
 const axis=k=>{const q=k.b.rotation(),x=1-2*(q.y*q.y+q.z*q.z),z=2*(q.x*q.z-q.w*q.y),n=Math.hypot(x,z)||1;return{x:x/n,z:z/n}};
@@ -492,6 +515,44 @@ function scored(){
   if(solo())best(G.score);say()}
 function best(v){const k=bestKey();if(!(is('climb')&&v<3)&&v>(bests[k]||0)){bests[k]=v;G.record=true;store.set('best',bests)}}
 
+/* ---------- 全球排行:开局领一张凭证,结束时凭它交成绩;服务器核对玩法、时长和分数是否合理 ---------- */
+const API='https://tawnzqtrtoxwyarvyvfe.supabase.co/rest/v1/rpc/',KEY='sb_publishable__t1tDNm_AvKqf_SZaRWsNQ_p64jAwpK';
+const call=async(fn,body)=>{const c=new AbortController(),w=setTimeout(()=>c.abort(),12000);
+  try{const r=await fetch(API+fn,{method:'POST',headers:{apikey:KEY,'content-type':'application/json'},body:JSON.stringify(body),signal:c.signal}),j=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(new Error(j?.message||r.status),{told:r.status>=400&&r.status<500?j?.message:''});return j}finally{clearTimeout(w)}};
+const uuid=()=>crypto.randomUUID?.()??'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+let player=store.get('player','');if(!player){player=uuid();store.set('player',player)}
+const ranked=()=>solo()&&!is('free','plan'),board=()=>is('climb','quake')?set.mode:is('daily')?'daily'+today():set.mode+set.h;
+/* 第一次动手时领凭证;重开就作废 */
+function enlist(){if(!online||G.asked||!G.began||!ranked()||G.phase==='fall')return;G.asked=true;const g=G.round=uuid(),b=board();call('start_run',{board:b}).then(id=>{if(G.round===g){G.run=id;G.board=b}}).catch(e=>console.warn('run',e.message))}
+async function submit(name){
+  const g=G.round,say2=(s,f)=>{if(G.round!==g)return;G.upMsg=s;G.upForm=!!f;upUI()};
+  if(!G.run)return say2(t('upFail'));say2(t('upWait'));
+  try{const r=await call('submit_score',{run:G.run,player,name,score:G.score});store.set('name',name);if(G.round===g)G.run='';say2(t('upOk',r.rank,r.total,+r.best,G.score))}
+  catch(e){if(e.told==='bad name'){store.set('name','');say2(t('upName'),true)}else if(e.told)say2(t('upNo'));else say2(t('upFail'),true)}}
+function upUI(){$('up').hidden=!G.upForm;$('upMsg').hidden=!G.upMsg;$('upMsg').textContent=G.upMsg||''}
+/* 结束面板:有名字就直接上传,没有就问一次 */
+function offer(){if(!online||!ranked()||!G.score||is('climb')&&G.score<3){G.upForm=false;G.upMsg='';return upUI()}
+  if(!G.offered){G.offered=true;const n=store.get('name','');$('upName').value=n;if(n&&G.run)submit(n);else{G.upForm=!!G.run;G.upMsg=G.run?'':t('upFail')}}upUI()}
+$('up').addEventListener('submit',e=>{e.preventDefault();const n=$('upName').value.trim().replace(/\s+/g,' ');if(!n||!/^[\p{L}\p{N}_. -]+$/u.test(n)){G.upMsg=t('upName');return upUI()}submit(n)});
+let rk={m:'daily',h:12},rkN=0;
+const RM=['daily','play','dice','rush','climb','quake','ball'];
+function ranks(){
+  $('rOn').hidden=$('rDel').hidden=!online;$('rOff').hidden=$('rGo').hidden=online;$('rGo').href=SITE;$('rDel').textContent=t('del');$('rDel').dataset.sure='';
+  if(online){if(RM.includes(set.mode))rk={m:set.mode,h:layers()};
+    radios('rm','','rk',rk.m,RM.map(m=>[m,t(m)[0]]),v=>{rk.m=v;fetchRanks()});radios('rh','','rkh',rk.h,[10,12,15].map(n=>[n,t('ln',n)+(opt.lang==='zh'?'':' layers')]),v=>{rk.h=+v;fetchRanks()});fetchRanks()}
+  for(const d of document.querySelectorAll('dialog[open]'))d.close();$('ranks').showModal()}
+const cells=(a,b,c)=>['b','span','b'].map((k,i)=>{const e=document.createElement(k);e.textContent=[a,b,c][i];return e});
+async function fetchRanks(){
+  const n=++rkN,{m,h}=rk;$('rh').hidden=!['play','dice','rush','ball'].includes(m);$('rl').replaceChildren();$('rMe').hidden=true;$('rMsg').textContent=t('rWait');
+  try{const r=await call('get_board',{board:m==='daily'?'daily'+today():m==='climb'||m==='quake'?m:m+h,player});if(n!==rkN)return;
+    const u=t(UNIT[m]||'uPlaced');$('rMsg').textContent=r.total?t('rAll',r.total):t('rNone');
+    $('rl').replaceChildren(...r.top.map(x=>{const li=document.createElement('li');li.className=x.me?'me':'';li.append(...cells(x.rank,x.name,`${+x.score} ${u}`));return li}));
+    if(r.me&&r.me.rank>50){$('rMe').replaceChildren(...cells(r.me.rank,r.me.name,`${+r.me.score} ${u}`));$('rMe').hidden=false}
+    $('rl').querySelector('.me')?.scrollIntoView({block:'nearest'})}
+  catch(e){if(n===rkN)$('rMsg').textContent=t('rFail')}}
+$('rDel').onclick=async()=>{const b=$('rDel');if(!b.dataset.sure){b.dataset.sure='1';b.textContent=t('delSure');return}b.dataset.sure='';b.textContent=t('del');
+  try{await call('forget_me',{player});store.set('name','');await fetchRanks();$('rMsg').textContent=t('delOk')}catch{$('rMsg').textContent=t('rFail')}};
+
 /* 一局结束。why:fall 塔倒 / time 超时 / quake / ball / win */
 function finish(why){
   if(G.held)loosen(G.held,false);G.loser=G.turn;if(why!=='fall'&&G.held&&hands())put();
@@ -584,10 +645,10 @@ function endPanel(){
   $('big').replaceChildren(win?`${G.plan+1}/${PLANS.length}`:String(G.score));if(!win){const u=document.createElement('small');u.textContent=t(UNIT[set.mode]||'uPlaced');$('big').append(u)}
   $('ep').textContent=win?t(G.plan<PLANS.length-1?'xWin':'xAll',G.plan+1):vs()?t(G.loser?'xWinCpu':w==='time'?'xLateCpu':'xLoseCpu'):!solo()?t(w==='time'?'xLate':'xLose',G.loser+1):is('quake')&&G.score>=10?t('xFull'):G.record?t('xRecord'):!G.score&&jenga()?t('xZero'):b?t('xBest',b):'';
   $('eRep').hidden=win||rec.length<20;$('eCopy').hidden=win;$('eCopy').textContent=t('copy');$('eGo').textContent=t(win&&G.plan<PLANS.length-1?'next':'retry');
-  for(const d of document.querySelectorAll('dialog[open]'))d.close();$('end').showModal();$('eGo').focus()}
+  for(const d of document.querySelectorAll('dialog[open]'))d.close();offer();$('end').showModal();$('eGo').focus()}
 $('eGo').onclick=()=>{const n=G.why==='win'&&G.plan<PLANS.length-1;$('end').close();n?level(1):reset()};
 $('eMenu').onclick=menu;$('eRep').onclick=()=>{$('end').close();const T1=rec[rec.length-1].t;rep={t:Math.max(rec[0].t,T1-3.2),end:T1}};
-const LINK='https://claude.ai/artifact/GoUyzgvoWgGpcRP8JgP9xP';
+const LINK=SITE;
 $('eCopy').onclick=async()=>{const s=t('shareT',t(set.mode)[0]+(is('daily')?' '+today():''),`${G.score} ${t(UNIT[set.mode]||'uPlaced')}`)+' '+LINK;let ok=true;
   try{await navigator.clipboard.writeText(s)}catch{const a=document.createElement('textarea');a.value=s;$('end').append(a);a.select();ok=document.execCommand('copy');a.remove()}if(ok)$('eCopy').textContent=t('copied')};
 const level=d=>{G.plan=clamp(G.plan+d,0,PLANS.length-1);store.set('plan',G.plan);reset()};
@@ -598,7 +659,7 @@ function words(){document.documentElement.lang=opt.lang==='zh'?'zh-CN':'en';for(
   radios('oQ',t('quality'),'q',opt.q,[['auto',t('qauto')],['hi',t('qhi')],['lo',t('qlo')]],v=>{opt.q=v;keep();setTier(v==='auto'?(small?'mid':'hi'):v);engine()});
   radios('oSnd',t('sound'),'snd',+opt.sound,yn,v=>{opt.sound=v==='1';keep();snd.wake()});radios('oVib',t('vib'),'vib',+opt.vib,yn,v=>{opt.vib=v==='1';keep();buzz(20)});$('oVib').hidden=!small||!navigator.vibrate}
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
-$('nMenu').onclick=menu;$('nHelp').onclick=()=>$('help').showModal();$('nSet').onclick=()=>$('setup').showModal();
+$('nMenu').onclick=menu;$('nTop').onclick=ranks;$('nHelp').onclick=()=>$('help').showModal();$('nSet').onclick=()=>$('setup').showModal();
 const press=(id,on,off)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();snd.wake();try{b.setPointerCapture(e.pointerId)}catch{}on()});for(const x of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(x,off);
   b.addEventListener('contextmenu',e=>e.preventDefault());b.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')){e.preventDefault();if(!e.repeat)on()}});b.addEventListener('keyup',off);b.addEventListener('blur',off)};
 press('drop',lower,letGo);
@@ -738,7 +799,7 @@ function update(dt){
   if(rep){poke();play(dt);tip();return}
   const busy=live4()&&!(G.phase==='fall'&&G.told&&blocks.every(k=>k.b.isSleeping()));
   if(busy){poke();acc=Math.min(acc+dt*(G.phase==='fall'&&G.why==='fall'&&G.t<1.6&&!calm?.35:1),.035);while(acc>=1/HZ){tick();acc-=1/HZ}if(!G.told)record()}else acc=0;
-  if(!open)think(dt);
+  if(!open)think(dt);enlist();
   if(aim)aim.f=Math.min(1,aim.f+dt/1.1);
   if(G.phase!=='fall'){
     if(!open&&G.began&&G.phase!=='settle'&&is('climb','rush')&&(G.left-=dt)<=0){G.left=0;finish('time')}
@@ -782,7 +843,7 @@ addEventListener('pagehide',keep);document.addEventListener('visibilitychange',(
 const saved=()=>{const v=store.get('save',null);return v?.s?.blocks?.length&&Date.now()-v.at<6048e5&&(v.s.set.mode!=='daily'||v.day===today())?v.s:null};
 const start=d=>{setTier(tier);words();let v=d?.blocks?.length?null:saved();try{reset(d?.blocks?.length?d:v)}catch(e){console.warn(e);store.set('save',null);v=null;set={mode:'free',start:'tower',p:1,h:12,...store.get('set',{})};reset()}if(v)tell(t('resumed'));$('load').remove();requestAnimationFrame(loop)};
 hot?.ready?hot.ready(start):start(hot?.data);
-window.game={get drag(){return drag},G,view,px,pack,restore:reset,hand,onDesk,above,get past(){return past},get blocks(){return blocks},get balls(){return balls},get slots(){return slots},canPull,axis,PLANS,get set(){return set},set set(v){set=v},get rec(){return rec},get tier(){return tier},get hz(){return HZ}};
+window.game={get drag(){return drag},G,view,px,pack,restore:reset,hand,onDesk,above,get past(){return past},get blocks(){return blocks},get balls(){return balls},get slots(){return slots},canPull,axis,PLANS,get set(){return set},set set(v){set=v},get rec(){return rec},get tier(){return tier},get hz(){return HZ},finish};
 }
 </script>
 </body>
