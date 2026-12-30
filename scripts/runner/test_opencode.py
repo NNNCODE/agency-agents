@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -286,6 +287,40 @@ class WithOpenCode(unittest.TestCase):
             console.terminate()
             console.wait(timeout=10)
             console.stdout.close()
+
+    def test_a_chat_works_in_its_folder_with_the_standing_rules_and_without_the_key(self):
+        root = Path(self._tmp.name) / "chat"
+        root.mkdir()
+        project = make_project(root)
+        (project / ".env").write_text("SECRET=1")
+        (root / "outside.txt").write_text("OUTSIDE")
+        model = fake_model.start()
+        home = root / "home"
+        home.mkdir()
+        (home / "config.json").write_text(json.dumps({"base_url": model.url}))
+        env = {**os.environ, "AGENCY_RUNNER_HOME": str(home), "ANTHROPIC_API_KEY": "fake-key"}
+        chat = subprocess.Popen([sys.executable, str(Path(watch.__file__)), "--chat", str(project)], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            shown = json.loads(chat.stdout.readline())
+            self.assertEqual((shown["live"], shown["session"]), ("chat", None))
+            self.assertEqual(status_of(f"http://127.0.0.1:{shown['port']}/api/session"), 401)
+        finally:
+            chat.stdin.close()  # the page was closed
+            chat.wait(timeout=10)
+            chat.stdout.close()
+        with unittest.mock.patch.dict(os.environ, env):
+            settings = watch.chat_env(home, project)
+        prompt = "\n".join(['CALL write {"path": "note.txt", "content": "hello"}', 'CALL shell {"command": "cat note.txt; echo key=[$ANTHROPIC_API_KEY]"}',
+                            'CALL read {"path": ".env"}', f'CALL read {{"path": "{root}/outside.txt"}}', "SAY finished"])
+        done = subprocess.run([os.environ.get("OPENCODE_BIN", "opencode"), "run", "--standalone", "--model", "anthropic/claude-sonnet-5-6"], input=prompt,
+                              cwd=project, env=settings, capture_output=True, text=True, timeout=90)
+        self.assertIn("finished", done.stdout, done.stderr)
+        sent = json.dumps(model.requests, ensure_ascii=False)
+        self.assertEqual((project / "note.txt").read_text(), "hello")
+        self.assertIn("key=[]", sent)
+        self.assertIn("固定规矩", sent)
+        self.assertNotIn("SECRET=1", sent)
+        self.assertNotIn("OUTSIDE", sent)
 
     @unittest.skipUnless(Path("/proc/self/environ").exists(), "needs /proc")
     def test_a_running_task_offers_no_free_models(self):

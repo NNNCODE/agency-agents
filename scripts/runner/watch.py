@@ -5,6 +5,8 @@
                         port on your own computer, if you reach this machine through a tunnel
     watch.py --follow   for console.mjs: print where to look, as a line of JSON, whenever that changes. This is the
                         running task or, when there is none, the tasks done before. Ends when its input ends
+    watch.py --chat FOLDER   for console.mjs: talk with an agent yourself, in this copy of a project. It may change
+                        everything in there and run any command, and no spending limit of run.py counts
 
 Run it as the account that runs run.py. Linux only.
 """
@@ -54,8 +56,8 @@ def running() -> tuple[int, str] | None:
     return None
 
 
-def history(root: Path) -> tuple[int, str]:
-    """Start a server, ended together with this process, that shows the conversations of earlier tasks."""
+def serve(folder: Path, env: dict) -> tuple[int, str]:
+    """Start a server that ends together with this process."""
     binary = shutil.which(os.environ.get("OPENCODE_BIN", "opencode"))
     if not binary:
         raise run.Problem("没有找到 opencode，请先安装（见 README.md）")
@@ -63,10 +65,30 @@ def history(root: Path) -> tuple[int, str]:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
     password = secrets.token_urlsafe(32)
-    env = run.history_env(root)
-    subprocess.Popen([binary, "serve", "--hostname", "127.0.0.1", "--port", str(port)], cwd=root, env={**env, "OPENCODE_PASSWORD": password},
+    subprocess.Popen([binary, "serve", "--hostname", "127.0.0.1", "--port", str(port)], cwd=folder, env={**env, "OPENCODE_PASSWORD": password},
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=run.die_with_parent)
     return port, password
+
+
+def chat_env(root: Path, folder: Path) -> dict:
+    """Settings for a conversation of your own: any tool, but only in the folder it was started in, and with no secrets."""
+    own = root / "chat" / folder.name
+    home = {name: own / name.lower() for name in ("DATA", "STATE", "CONFIG", "CACHE")}
+    refused = ["external_directory:*", *(f"{action}:{name}" for action in ("read", "edit") for name in ("*.env", "*.env.*", "*.envrc"))]
+    permissions = [{"action": "*", "resource": "*", "effect": "allow"}] + [
+        dict(zip(("action", "resource"), rule.split(":", 1)), effect="deny") for rule in refused]
+    config = json.loads((root / "config.json").read_text(encoding="utf-8")) if (root / "config.json").exists() else {}
+    provider = {"apiKey": f"{{env:{run.KEY}}}"} | ({"baseURL": config["base_url"]} if config.get("base_url") else {})
+    settings = home["CONFIG"] / "opencode/opencode.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps({"permissions": permissions, "providers": {"anthropic": {"settings": provider}},
+                                    "policies": [{"action": a, "resource": "*", "effect": "deny"} for a in ("mcp.use", "plugin.use")]}), encoding="utf-8")
+    shutil.copy(Path(__file__).with_name("chat-rules.md"), settings.with_name("AGENTS.md"))
+    shell = own / "bash"  # the commands it runs do not get the key
+    shell.write_text(f'#!/bin/sh\nunset {run.KEY}\nexec {shutil.which("bash") or "/bin/sh"} "$@"\n')
+    shell.chmod(0o700)
+    return {**run.history_env(root), **{f"XDG_{name}_HOME": str(path) for name, path in home.items()},
+            run.KEY: os.environ[run.KEY], "SHELL": str(shell)}
 
 
 def ask(port: int, method: str, path: str, password: str = "", patience: float = 20) -> tuple[http.client.HTTPResponse, bytes]:
@@ -105,6 +127,16 @@ def link(port: int, password: str, shown_port: int) -> str:
     return f"http://127.0.0.1:{shown_port}/" + (f"?session={quote(session)}" if session else "") + login.removeprefix("/")
 
 
+def chat(root: Path, folder: Path) -> None:
+    if not os.environ.get(run.KEY):
+        raise run.Problem(f"没有 {run.KEY}，没法聊天")
+    if not folder.is_dir():
+        raise run.Problem(f"没有这个文件夹：{folder}")
+    target = serve(folder, chat_env(root, folder))
+    print(json.dumps({"live": "chat", "port": target[0], "password": target[1], "session": conversation(*target, live=False)}), flush=True)
+    sys.stdin.buffer.read()
+
+
 def follow(root: Path) -> None:
     def end_with_the_caller() -> None:
         sys.stdin.buffer.read()
@@ -117,7 +149,7 @@ def follow(root: Path) -> None:
         if live:
             last_task = time.monotonic()
         elif time.monotonic() - last_task > QUIET:
-            target = archive = archive or history(root)
+            target = archive = archive or serve(root, run.history_env(root))
         if target:
             with contextlib.suppress(OSError, ValueError, KeyError, http.client.HTTPException):  # it ended just now
                 now = {"live": live, "port": target[0], "password": target[1], "session": conversation(*target, live, 3 if live else 20)}
@@ -133,6 +165,9 @@ def main(args: list[str]) -> int:
     try:
         if "--follow" in args:
             follow(root)
+        if args[:1] == ["--chat"]:
+            chat(root, Path(*args[1:2]).expanduser().absolute())
+            return 0
         found = running()
         if not found:
             raise run.Problem("现在没有任务在跑。")

@@ -124,6 +124,26 @@ node scripts/runner/console.mjs
 
 不用 `console.mjs` 也行：`python3 scripts/runner/watch.py 4096` 会打印直播的端口，和一个五分钟内只能用一次的链接。
 
+## 直接和它聊
+
+`watch.py --chat 文件夹` 打开的是同一个网页，但可以直接对话：它在这个文件夹里改代码、跑命令，不经过任务清单。
+给它一份单独的项目副本，不要给正在用的那份。`connection.json` 这样写：
+
+```json
+{
+  "port": 4097,
+  "ssh": ["-i", "钥匙文件", "用户@你的VPS"],
+  "before": ["git", "-C", "电脑上的项目", "push", "-q", "用户@你的VPS:chat/my-app", "+HEAD:refs/heads/pc"],
+  "watch": ". ~/.agency-env; exec python3 agency-agents/scripts/runner/watch.py --chat chat/my-app"
+}
+```
+
+- `before` 可以不写。这里是每次打开时把电脑上已提交的代码送到副本的 `pc` 分支。
+- 每次对话都会带上 [chat-rules.md](chat-rules.md) 里的规矩：先读项目的 CLAUDE.md、每件事一个新分支、跑检查、不上线。
+- **没有花费上限**，也不记进账本，也没有第二个 agent 验收。花了多少看网页右上角。
+- 它读不到 `.env`，文件工具出不了这个文件夹，命令里拿不到 API key。但命令本身没有限制，
+  所以运行它的系统账号不能有管理员权限，也不能碰线上的东西。
+
 ## 要知道的限制
 
 - **这不是真正的沙盒。** 允许 `npm test`，就等于允许运行它改过的代码。只给它你信任的项目。

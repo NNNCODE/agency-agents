@@ -5,8 +5,9 @@
 //
 // To follow another machine, put connection.json next to this file:
 //   {"ssh": ["-i", "KEY FILE", "user@machine"], "watch": "python3 agency-agents/scripts/runner/watch.py --follow"}
-// Without it, this machine is followed. The page is served on 127.0.0.1 only, and only to the browser opened from here.
-import { spawn } from 'node:child_process';
+// Without it, this machine is followed. "before" is a command (a list) to run first, such as sending your newest code there.
+// The page is served on 127.0.0.1 only, and only to the browser opened from here.
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -17,7 +18,7 @@ import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const file = path.join(here, 'connection.json');
-const { ssh, watch, port: PORT = 4096 } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+const { ssh, watch, before, port: PORT = 4096 } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 const SSH = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=20', ...ssh ?? []];
 const HOST = `127.0.0.1:${PORT}`, ORIGIN = `http://${HOST}`, KEY = randomBytes(24).toString('base64url');
 const say = text => console.log(`  ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}  ${text}`);
@@ -30,7 +31,7 @@ const FOLLOW = `const { searchParams } = new URL(document.currentScript.src);
 setInterval(async () => {
   const now = await fetch('/console/current').then(r => r.ok ? r.json() : null).catch(() => null);
   if (now && String(now.version) !== searchParams.get('version')) return location.replace('/console/start');
-  const title = (!now ? '已断开' : searchParams.get('live') === 'true' ? '🔴 直播' : '以前的任务') + ' · OpenCode';
+  const title = (!now ? '已断开' : ({ true: '🔴 直播', chat: '💬 聊天' })[searchParams.get('live')] ?? '以前的任务') + ' · OpenCode';
   if (document.title !== title) document.title = title;
 }, 1500);`;
 const WAITING = `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="2;url=/console/start"><title>OpenCode</title>
@@ -104,7 +105,7 @@ async function show({ live, port, password, session }) {
     for (let i = 0; i < 40 && !await answers(local); i++) await wait(250);
     remote = port;
   }
-  if (live !== current.live) say(live ? '正在直播：agent 在干活。' : '现在没有任务，显示的是以前做过的任务。');
+  if (live !== current.live) say(live === 'chat' ? '可以聊天了。' : live ? '正在直播：agent 在干活。' : '现在没有任务，显示的是以前做过的任务。');
   lost = false;
   current = { version: current.version + 1, live, session, password, port: local };
 }
@@ -119,9 +120,12 @@ console.log('\n  OpenCode（Claude API）\n  浏览器会自动打开，网页�
 const server = http.createServer(answer);
 server.on('error', async () => { say('已经开着一个了，请用原来那个窗口打开的网页。'); await wait(8000); process.exit(1); });
 server.listen(PORT, '127.0.0.1', () => {
+  if (before && spawnSync(before[0], before.slice(1), { stdio: 'ignore', windowsHide: true, timeout: 60000 }).status !== 0)
+    say('没能把这台电脑上最新的代码送过去，agent 看到的是上一次的。');
   const start = `${ORIGIN}/console/open?key=${KEY}`;
   if (process.argv.includes('--no-browser')) console.log(start); else browse(start);
   const watcher = ssh ? spawn('ssh', [...SSH, watch], { stdio: ['pipe', 'pipe', 'inherit'] })
+    : watch ? spawn(watch, { shell: true, stdio: ['pipe', 'pipe', 'inherit'] })
     : spawn('python3', [path.join(here, 'watch.py'), '--follow'], { stdio: ['pipe', 'pipe', 'inherit'] });
   let queue = Promise.resolve();
   createInterface({ input: watcher.stdout }).on('line', line => { queue = queue.then(() => show(JSON.parse(line))).catch(error => say(`出错了：${error.message}`)); });
