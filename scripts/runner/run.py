@@ -413,7 +413,9 @@ class OpenCode:
             **os.environ, "SHELL": str(shell), "XDG_CACHE_HOME": str(home.work / "cache"),
             **{f"XDG_{name}_HOME": str(ws.root / "opencode" / name.lower()) for name in ("DATA", "STATE")},
             # A project's own OpenCode settings could send the API key to another server.
-            "OPENCODE_DISABLE_PROJECT_CONFIG": "1", "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
+            "OPENCODE_DISABLE_PROJECT_CONFIG": "1", "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1",
+            # OpenCode's own free models would get the project's code if someone picked one in the web screen.
+            "OPENCODE_DISABLE_FREE_MODELS": "1"}
         self._set_up("worker", task.role, rules(commands), config)
         self._set_up("checker", CHECKER_ROLE, rules(None), config)
         self._check_version()

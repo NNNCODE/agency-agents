@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Watch the agents work, in OpenCode's own web screen.
 
-    watch.py [PORT]            print the screen's port on this machine, and a link to it that works once
-    watch.py --follow [PORT]   keep going: print a new link, as a line of JSON, whenever the screen changes
+    watch.py [PORT]     print the running task's port on this machine, and a link to it that works once. PORT is the
+                        port on your own computer, if you reach this machine through a tunnel
+    watch.py --follow   for console.mjs: print where to look, as a line of JSON, whenever that changes. This is the
+                        running task or, when there is none, the tasks done before. Ends when its input ends
 
-Shows the task that is running now or, when there is none, the tasks done before. PORT is the port on your own
-computer, if you reach this machine through a tunnel. Run it as the account that runs run.py. Linux only.
+Run it as the account that runs run.py. Linux only.
 """
 from __future__ import annotations
 
@@ -68,11 +69,11 @@ def history(root: Path) -> tuple[int, str]:
     return port, password
 
 
-def ask(port: int, method: str, path: str, password: str = "") -> tuple[http.client.HTTPResponse, bytes]:
+def ask(port: int, method: str, path: str, password: str = "", patience: float = 20) -> tuple[http.client.HTTPResponse, bytes]:
     headers = {"Accept": "text/html" if not password else "application/json"}
     if password:
         headers["Authorization"] = "Basic " + base64.b64encode(f"opencode:{password}".encode()).decode()
-    until = time.monotonic() + 20
+    until = time.monotonic() + patience
     while True:  # a server that has only just started refuses, or answers 503
         with contextlib.suppress(ConnectionError):
             connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
@@ -88,15 +89,23 @@ def ask(port: int, method: str, path: str, password: str = "") -> tuple[http.cli
         time.sleep(0.3)
 
 
+def conversation(port: int, password: str, live: bool, patience: float = 20) -> str | None:
+    """The one to show: what is being worked on now, or else the newest work that is not a check of other work."""
+    get = lambda path: json.loads(ask(port, "GET", path, password, patience)[1])["data"]
+    active = list(get("/api/session/active")) if live else []
+    sessions = [] if active else get("/api/session?parentID=null&order=desc&limit=20")
+    return next(iter(active), None) or next((s["id"] for s in sessions if live or s.get("agent") != "checker"), None)
+
+
 def link(port: int, password: str, shown_port: int) -> str:
-    """A link that logs in once and opens the newest conversation, or the start page if there is none yet."""
-    sessions = json.loads(ask(port, "GET", "/api/session?parentID=null&order=desc&limit=1", password)[1])["data"]
+    """A link that logs in once and opens the conversation, or the start page if there is none yet."""
+    session = conversation(port, password, live=True)
     code = json.loads(ask(port, "POST", "/api/pair", password)[1])["code"]
     login = ask(port, "GET", f"/auth/connect/{quote(code)}")[0].getheader("Location") or "/"
-    return f"http://127.0.0.1:{shown_port}/" + (f"?session={quote(sessions[0]['id'])}" if sessions else "") + login.removeprefix("/")
+    return f"http://127.0.0.1:{shown_port}/" + (f"?session={quote(session)}" if session else "") + login.removeprefix("/")
 
 
-def follow(root: Path, shown_port: int | None) -> None:
+def follow(root: Path) -> None:
     def end_with_the_caller() -> None:
         sys.stdin.buffer.read()
         os._exit(0)
@@ -109,10 +118,12 @@ def follow(root: Path, shown_port: int | None) -> None:
             last_task = time.monotonic()
         elif time.monotonic() - last_task > QUIET:
             target = archive = archive or history(root)
-        if target and target != shown:
+        if target:
             with contextlib.suppress(OSError, ValueError, KeyError, http.client.HTTPException):  # it ended just now
-                print(json.dumps({"live": live, "port": target[0], "link": link(*target, shown_port or target[0])}), flush=True)
-                shown = target
+                now = {"live": live, "port": target[0], "password": target[1], "session": conversation(*target, live, 3 if live else 20)}
+                if now != shown and (now["session"] or not live):  # a task that has only just started has none yet
+                    print(json.dumps(now), flush=True)
+                    shown = now
         time.sleep(2)
 
 
@@ -121,10 +132,10 @@ def main(args: list[str]) -> int:
     shown_port = next((int(a) for a in args if a.isdigit()), None)
     try:
         if "--follow" in args:
-            follow(root, shown_port)
+            follow(root)
         found = running()
         if not found:
-            raise run.Problem("现在没有任务在跑。加上 --follow 可以看以前的任务。")
+            raise run.Problem("现在没有任务在跑。")
     except run.Problem as problem:
         print(problem, file=sys.stderr)
         return 1

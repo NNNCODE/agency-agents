@@ -99,26 +99,30 @@ export PATH="$PATH:这里填 opencode 所在的文件夹"
 
 ## 看它干活
 
-任务在跑的时候，可以在 OpenCode 自带的网页里看到它的每一步，也可以追加要求或者叫停：
+`console.mjs` 在浏览器里打开 OpenCode 自带的界面。有任务时是直播，可以追加要求或者叫停；没有任务时显示以前做完的任务。
+换阶段、换任务时网页会自己跟上。需要 Node 20 以上：
 
 ```bash
-python3 scripts/runner/watch.py 4096
+node scripts/runner/console.mjs
 ```
 
-它打印两行：网页在这台机器上的端口，和一个五分钟内只能用一次的链接。任务在 VPS 上跑的话，先在自己电脑上接通，
-再打开那个链接：
+任务在 VPS 上跑的话，把 `console.mjs` 复制到自己的电脑，在它旁边放一个 `connection.json`，写明怎么连过去：
 
-```bash
-ssh -N -L 4096:127.0.0.1:上面的端口 你的VPS
+```json
+{
+  "ssh": ["-i", "钥匙文件", "用户@你的VPS"],
+  "watch": "python3 agency-agents/scripts/runner/watch.py --follow"
+}
 ```
 
-加上 `--follow` 会一直开着：有任务时给出直播的链接，没有任务时给出以前任务的链接，每次变化打印一行 JSON。
-
-- 要用运行任务的那个系统账号来运行 `watch.py`。
-- 网页只对本机开放，不要把端口开到公网：能打开直播的人，就能指挥这个 agent。
-- 干活和验收是两个阶段，端口不同，所以换阶段后要用新链接。
+- `watch` 那条命令要用运行任务的系统账号来执行。
+- 网页只对这台电脑、这次打开的浏览器开放。不要把端口开到公网：能打开直播的人，就能指挥这个 agent。
+- 看的时候要开着 `console.mjs`，关掉就断开，不影响任务。
 - 做完的任务存在 `~/.agency-runner/history/`，只能看，不能接着问，因为那里没有 API key。它包含 agent 读过的代码，
   不需要时可以整个删掉。
+- OpenCode 自带的免费模型是关掉的，免得在网页里误选，把代码发给别家。
+
+不用 `console.mjs` 也行：`python3 scripts/runner/watch.py 4096` 会打印直播的端口，和一个五分钟内只能用一次的链接。
 
 ## 要知道的限制
 

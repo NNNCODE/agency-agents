@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -67,14 +68,24 @@ SCENARIOS = {
 }
 
 
-def status_of(url: str) -> int:
+def status_of(url: str, **headers: str) -> int:
     """What a browser that has not logged in gets."""
-    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    request = urllib.request.Request(url, headers={"Accept": "application/json", **headers})
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10) as answer:
             return answer.status
     except urllib.error.HTTPError as error:
         return error.code
+
+
+def settings_of(password: str) -> dict:
+    """The environment of the OpenCode server with this password."""
+    for file in Path("/proc").glob("[0-9]*/environ"):
+        with contextlib.suppress(OSError):  # belongs to someone else, or ended meanwhile
+            words = watch.words(file)
+            if f"OPENCODE_PASSWORD={password}" in words:
+                return dict(w.split("=", 1) for w in words if "=" in w)
+    raise AssertionError("the server is not running")
 
 
 class Result:
@@ -120,6 +131,7 @@ class Result:
             with contextlib.redirect_stdout(printed):
                 watch.main(["4096"])
             port, self.link = printed.getvalue().split()
+            self.settings = settings_of(watch.running()[1])
             self.without_login = status_of(f"http://127.0.0.1:{port}/api/session")
         self.out = process.communicate(timeout=100)[0]
         self.code = process.returncode
@@ -215,18 +227,18 @@ class WithOpenCode(unittest.TestCase):
     def test_finished_tasks_can_be_read_later_but_not_continued(self):
         r = self.runs["watched"]
         env = {**os.environ, "AGENCY_RUNNER_HOME": str(r.home.root), "ANTHROPIC_API_KEY": "fake-key"}
-        viewer = subprocess.Popen([sys.executable, watch.__file__, "--follow", "4096"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        viewer = subprocess.Popen([sys.executable, watch.__file__, "--follow"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         try:
             shown = json.loads(viewer.stdout.readline())
             self.assertFalse(shown["live"])
-            self.assertIn("?session=ses_", shown["link"])
             self.assertEqual(status_of(f"http://127.0.0.1:{shown['port']}/api/session"), 401)
             server = next(p for p in Path("/proc").glob("[0-9]*") if str(shown["port"]) in watch.words(p / "cmdline"))
             env = dict(w.split("=", 1) for w in watch.words(server / "environ") if "=" in w)
             self.assertNotIn("ANTHROPIC_API_KEY", env)
-            get = lambda path: json.loads(watch.ask(shown["port"], "GET", path, env["OPENCODE_PASSWORD"])[1])
+            get = lambda path: json.loads(watch.ask(shown["port"], "GET", path, shown["password"])[1])
             sessions = {s["title"]: s for s in get("/api/session")["data"]}
             self.assertEqual(set(sessions), {"job", "job（验收）"})
+            self.assertEqual(shown["session"], sessions["job"]["id"])
             self.assertEqual(sessions["job"]["location"]["directory"], str(r.project))
             self.assertIn("seen", json.dumps(get(f"/api/session/{sessions['job']['id']}/message")))
         finally:
@@ -235,6 +247,52 @@ class WithOpenCode(unittest.TestCase):
             viewer.stdout.close()
         time.sleep(1)
         self.assertFalse(server.exists() and (server / "cmdline").read_bytes())  # ends with the viewer
+
+    @unittest.skipUnless(Path("/proc/self/environ").exists() and shutil.which("node"), "needs /proc and Node")
+    def test_the_console_page_opens_only_for_the_browser_it_started(self):
+        r = self.runs["watched"]
+        folder = r.root / "console"
+        folder.mkdir()
+        for name in ("console.mjs", "watch.py", "run.py"):
+            shutil.copy(Path(run.__file__).parent / name, folder)
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
+        (folder / "connection.json").write_text(json.dumps({"port": port}))
+        env = {**os.environ, "AGENCY_RUNNER_HOME": str(r.home.root), "PYTHONDONTWRITEBYTECODE": "1"}
+        console = subprocess.Popen(["node", str(folder / "console.mjs"), "--no-browser"], env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        try:
+            start = next(line.strip() for line in console.stdout if line.startswith("http"))
+            next(line for line in console.stdout if "以前做过的任务" in line)
+            site = f"http://127.0.0.1:{port}"
+            browser = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor())
+            until = time.monotonic() + 20
+            while "/console/start" in (page := browser.open(start, timeout=10)).url and time.monotonic() < until:
+                time.sleep(0.2)
+            self.assertRegex(page.url, rf"^{site}/\?session=ses_\w+$")
+            self.assertIn(b"/console/follow.js", page.read())
+            self.assertIn("job", {s["title"] for s in json.load(browser.open(f"{site}/api/session", timeout=10))["data"]})
+            cookie = next(c for h in browser.handlers if isinstance(h, urllib.request.HTTPCookieProcessor) for c in h.cookiejar)
+            mine = {"Cookie": f"{cookie.name}={cookie.value}"}
+            self.assertEqual(status_of(f"{site}/api/session", **mine), 200)
+            self.assertEqual(status_of(f"{site}/api/session"), 403)  # another program or browser
+            self.assertEqual(status_of(f"{site}/console/open?key=wrong"), 403)
+            self.assertEqual(status_of(f"{site}/api/session", **mine, Origin="http://evil.example"), 403)  # another page
+            self.assertEqual(status_of(f"{site}/api/session", **mine, Host=f"evil.example:{port}"), 403)
+        finally:
+            console.terminate()
+            console.wait(timeout=10)
+            console.stdout.close()
+
+    @unittest.skipUnless(Path("/proc/self/environ").exists(), "needs /proc")
+    def test_a_running_task_offers_no_free_models(self):
+        own = Path(self._tmp.name) / "models"  # the task's own folders are gone, and OpenCode would make them again
+        own.mkdir()
+        env = {**self.runs["watched"].settings, **{f"XDG_{n}_HOME": str(own / n.lower()) for n in ("DATA", "STATE", "CONFIG", "CACHE")}}
+        models = subprocess.run([os.environ.get("OPENCODE_BIN", "opencode"), "models", "--standalone"], env=env, cwd=own,
+                                capture_output=True, text=True, timeout=90).stdout.split()
+        self.assertTrue(any(m.startswith("anthropic/") for m in models), models)
+        self.assertEqual([m for m in models if m.startswith("opencode/")], [])
 
     def test_time_limit_leaves_nothing_running(self):
         r = self.runs["slow"]
