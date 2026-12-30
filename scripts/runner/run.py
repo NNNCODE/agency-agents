@@ -484,7 +484,9 @@ class OpenCode:
             return Reply("", session or "", "cap")
         command = [self.binary, "run", "--standalone", "--format", "json", "--title", self.task.name + ("（验收）" if agent == "checker" else ""),
                    "--model", self.model, "--agent", agent] + (["--session", session] if session else [])
-        reply, step, error, last_cost = Reply("", session or ""), [], None, 0.0
+        reply, answers, step, error, last_cost = Reply("", session or ""), [], [], None, 0.0
+        # OpenCode stays open for a command left in the background, and goes on when that ends. One that hangs never does.
+        left_behind = None
         with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errors:
             process = subprocess.Popen(command, cwd=self.ws.dir, env=self._env(agent), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=errors, text=True, encoding="utf-8", errors="replace", start_new_session=True, preexec_fn=die_with_parent)
@@ -507,9 +509,12 @@ class OpenCode:
                     reply.session = event.get("sessionID", reply.session)
                     if kind == "step_start":
                         step = []
+                        if left_behind:
+                            left_behind.cancel()
+                            left_behind = None
                     elif kind == "text":
                         step.append(part.get("text", ""))
-                        reply.text = "\n".join(step).strip() or reply.text
+                        reply.text = "\n\n".join([*answers, "\n".join(step).strip()]).strip() or reply.text
                     elif kind == "error":
                         error = event.get("error", {}).get("message") or "未知错误"
                     elif kind == "step_finish":
@@ -523,6 +528,10 @@ class OpenCode:
                             reply.stop = "cap"
                         if reply.stop:
                             break
+                        if part.get("reason") == "stop":
+                            answers = [reply.text]
+                            left_behind = threading.Timer(min(10, self.max_minutes / 4) * 60, stop_process, [process])
+                            left_behind.start()
                 if reply.stop:
                     stop_process(process)
                 code = process.wait(timeout=60)
@@ -531,6 +540,8 @@ class OpenCode:
                 raise
             finally:
                 timer.cancel()
+                if left_behind:
+                    left_behind.cancel()
                 stop_process(process)
                 process.stdout.close()
             errors.seek(0)
@@ -538,7 +549,7 @@ class OpenCode:
                 raise ProviderDown("模型服务一直没有给出结果" + (f"：{error}" if error else ""))
             if reply.stop:
                 self._charge(last_cost)  # the next request was probably on its way; count it as well
-            elif error or code:
+            elif error or (code and not left_behind):
                 raise ProviderDown(f"模型服务出错：{error or errors.read().strip()[-300:] or code}")
         return reply
 

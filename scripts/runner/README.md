@@ -64,7 +64,7 @@ model: anthropic/模型名       # 可以不写，不写就用 config.json 里�
 | `monthly_usd` | 每个周期最多花多少，默认 200 |
 | `period_start_day` | 周期从每月几号开始。请改成你会员的扣费日，额度在那天作废并重发 |
 | `model` | 留空就用最新的 Opus。也可以写明，格式是 `anthropic/模型名` |
-| `max_minutes` | 每次调用最长多少分钟，默认 60 |
+| `max_minutes` | 每次调用最长多少分钟，默认 60。答案写完后，如果还有命令留在后台，最多再等 10 分钟 |
 
 ## 在 VPS 上定时运行
 
@@ -138,5 +138,5 @@ node scripts/runner/console.mjs
 
 ```bash
 python3 scripts/runner/test_run.py        # 几秒，不需要 OpenCode
-python3 scripts/runner/test_opencode.py   # 不到一分钟，用真的 OpenCode 和假的模型，不花钱
+python3 scripts/runner/test_opencode.py   # 约一分半，用真的 OpenCode 和假的模型，不花钱
 ```

@@ -64,6 +64,9 @@ SCENARIOS = {
     "overloaded": ({}, "SAY x"),
     "killed": ({"max_usd": 50}, LOOP),
     "slow": ({"mode": "edit", "allow": '["sleep 47"]'}, 'CALL shell {"command": "sleep 47"}\nSAY x'),
+    "left_running": ({"mode": "edit", "allow": '["sleep 59"]'},
+                     'CALL write {"path": "a.txt", "content": "fixed"}\nCALL shell {"command": "sleep 59", "background": true}\nSAY the whole answer'),
+    "goes_on": ({"mode": "edit", "allow": '["sleep 2"]'}, 'CALL shell {"command": "sleep 2", "background": true}\nSAY the whole answer'),
     "watched": ({"max_usd": 50}, "\n".join(['CALL read {"path": "a.txt"}'] * 4) + "\nSAY seen"),
 }
 
@@ -110,7 +113,7 @@ class Result:
             self.model.fail_with = (529, "Overloaded")
         self.home = run.Home(self.root / "home")
         self.home.create(example=False)
-        self.home.config_file.write_text(json.dumps({"base_url": self.model.url, "max_minutes": 0.25 if name in ("slow", "overloaded") else 5}))
+        self.home.config_file.write_text(json.dumps({"base_url": self.model.url, "max_minutes": {"slow": 0.25, "overloaded": 0.25, "left_running": 0.8}.get(name, 5)}))
         head = {"role": "Code Reviewer", "project": self.project, **fields}
         (self.home.tasks / "job.md").write_text(
             "---\n" + "\n".join(f"{k}: {v}" for k, v in head.items()) + "\n---\n" + prompt % {"project": self.project, "root": self.root})
@@ -299,6 +302,18 @@ class WithOpenCode(unittest.TestCase):
         self.assertEqual(r.result["status"], "needs_you", r.out)
         running = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout.splitlines()
         self.assertNotIn("sleep 47", running)
+
+    def test_a_finished_answer_does_not_wait_for_a_command_that_hangs(self):
+        r = self.runs["left_running"]
+        self.assertEqual(r.result["status"], "passed", r.out)
+        self.assertEqual(git(r.project, "show", r.result["branch"] + ":a.txt"), "fixed")
+        running = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout.splitlines()
+        self.assertNotIn("sleep 59", running)
+
+    def test_what_is_said_after_a_background_command_is_added_to_the_answer(self):
+        r = self.runs["goes_on"]
+        self.assertEqual(r.result["status"], "passed", r.out)
+        self.assertEqual(r.report.count("the whole answer"), 2, r.report)
 
     @unittest.skipUnless(Path("/proc/self/environ").exists(), "needs /proc")
     def test_no_background_service_is_left_behind(self):
