@@ -97,6 +97,25 @@ export PATH="$PATH:这里填 opencode 所在的文件夹"
 17 3 * * * . ~/.agency-env; git -C ~/code/my-app pull -q --ff-only; python3 ~/agency-agents/scripts/runner/run.py --all >> ~/.agency-runner/log.txt 2>&1
 ```
 
+## 看它干活
+
+任务在跑的时候，可以在 OpenCode 自带的网页里看到它的每一步，也可以追加要求或者叫停：
+
+```bash
+python3 scripts/runner/watch.py 4096
+```
+
+它打印两行：任务在这台机器上的端口，和一个五分钟内只能用一次的链接。任务在 VPS 上跑的话，先在自己电脑上接通，
+再打开那个链接：
+
+```bash
+ssh -N -L 4096:127.0.0.1:上面的端口 你的VPS
+```
+
+- 要用运行任务的那个系统账号来运行 `watch.py`。
+- 网页只对本机开放，不要把端口开到公网：能打开它的人，就能指挥这个 agent。
+- 干活和验收是两个阶段，端口不同；换阶段后要重新运行一次。任务结束后网页就没有了，留下的是报告。
+
 ## 要知道的限制
 
 - **这不是真正的沙盒。** 允许 `npm test`，就等于允许运行它改过的代码。只给它你信任的项目。

@@ -7,6 +7,7 @@ Run: python3 scripts/runner/test_opencode.py
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import os
 import shutil
@@ -15,11 +16,14 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import fake_model
 import run
+import watch
 from test_run import git, make_project
 
 # (task fields, prompt, extra) for each run; all runs go at the same time.
@@ -59,7 +63,18 @@ SCENARIOS = {
     "overloaded": ({}, "SAY x"),
     "killed": ({"max_usd": 50}, LOOP),
     "slow": ({"mode": "edit", "allow": '["sleep 47"]'}, 'CALL shell {"command": "sleep 47"}\nSAY x'),
+    "watched": ({"max_usd": 50}, "\n".join(['CALL read {"path": "a.txt"}'] * 4) + "\nSAY seen"),
 }
+
+
+def status_of(url: str) -> int:
+    """What a browser that has not logged in gets."""
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10) as answer:
+            return answer.status
+    except urllib.error.HTTPError as error:
+        return error.code
 
 
 class Result:
@@ -75,7 +90,7 @@ class Result:
             "providers": {"anthropic": {"settings": {"baseURL": "http://127.0.0.1:9/v1"}}}}))
         git(self.project, "add", "-A")
         git(self.project, "commit", "-qm", "hostile settings")
-        self.model = fake_model.start(input_tokens=100_000 if name in ("limit", "killed") else 1000, delay=0.5 if name in ("limit", "killed") else 0)
+        self.model = fake_model.start(input_tokens=100_000 if name in ("limit", "killed") else 1000, delay=0.5 if name in ("limit", "killed", "watched") else 0)
         if name == "redo":
             self.model.verdicts = ["too thin\nVERDICT: RETURN", "good\nVERDICT: PASS"]
         if name == "no_credit":
@@ -98,6 +113,15 @@ class Result:
             time.sleep(1.5)
             self.asked_at_kill = len(self.model.requests)
             time.sleep(2.5)
+        if name == "watched":
+            while not watch.running() and process.poll() is None:
+                time.sleep(0.05)
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                watch.main(["4096"])
+            port, link = printed.getvalue().split()
+            here = link.replace(":4096/", f":{port}/")
+            self.link, self.answers = link, [status_of(f"http://127.0.0.1:{port}/api/session"), status_of(here), status_of(here)]
         self.out = process.communicate(timeout=100)[0]
         self.code = process.returncode
         self.sent = json.dumps(self.model.requests)
@@ -114,7 +138,8 @@ class WithOpenCode(unittest.TestCase):
         cls.addClassCleanup(cls._tmp.cleanup)
         root = Path(cls._tmp.name).resolve()
         with ThreadPoolExecutor(4) as pool:
-            cls.runs = dict(zip(SCENARIOS, pool.map(lambda name: Result(name, root), SCENARIOS)))
+            cls.runs = dict(zip(SCENARIOS, pool.map(lambda name: Result(name, root), [n for n in SCENARIOS if n != "watched"])))
+        cls.runs["watched"] = Result("watched", root)  # alone, because watch.py takes the first task it finds
 
     def test_report_mode_reads_the_project_and_nothing_else(self):
         r = self.runs["report"]
@@ -178,6 +203,15 @@ class WithOpenCode(unittest.TestCase):
     def test_spending_ends_when_the_runner_is_killed(self):
         r = self.runs["killed"]
         self.assertEqual(len(r.model.requests), r.asked_at_kill)
+
+    @unittest.skipUnless(Path("/proc/self/environ").exists(), "needs /proc")
+    def test_a_running_task_can_be_watched_with_a_link_that_works_once(self):
+        r = self.runs["watched"]
+        self.assertTrue(r.link.startswith("http://127.0.0.1:4096/auth/connect/"))
+        self.assertEqual((r.answers[0], r.answers[1]), (401, 200))
+        self.assertGreaterEqual(r.answers[2], 400)
+        self.assertEqual(r.result["status"], "passed", r.out)
+        self.assertIsNone(watch.running())
 
     def test_time_limit_leaves_nothing_running(self):
         r = self.runs["slow"]
