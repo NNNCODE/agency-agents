@@ -322,6 +322,45 @@ class WithOpenCode(unittest.TestCase):
         self.assertNotIn("SECRET=1", sent)
         self.assertNotIn("OUTSIDE", sent)
 
+    def test_the_start_page_opens_several_consoles_side_by_side(self):
+        root = Path(self._tmp.name) / "pages"
+        root.mkdir()
+        for name in ("home.mjs", "console.mjs"):
+            shutil.copy(Path(run.__file__).parent / name, root)
+        with contextlib.ExitStack() as stack:
+            ports = []
+            for _ in range(3):
+                free = stack.enter_context(socket.socket())
+                free.bind(("127.0.0.1", 0))
+                ports.append(free.getsockname()[1])
+        pages = []
+        for name, port in zip(("one", "two"), ports):
+            (root / name).mkdir()
+            (root / f"{name}.json").write_text(json.dumps({"port": port, "before": ["sh", "-c", f"echo sent >> {root}/{name}/sent"],
+                                                           "watch": f"{sys.executable} {watch.__file__} --chat {root / name}"}))
+            pages.append({"name": name, "note": "<b>", "connection": f"{name}.json"})
+        (root / "pages.json").write_text(json.dumps(pages))
+        env = {**os.environ, "AGENCY_RUNNER_HOME": str(root / "home"), "ANTHROPIC_API_KEY": "fake-key", "HOME_PORT": str(ports[2])}
+        home = subprocess.Popen(["node", str(root / "home.mjs"), "--no-browser"], env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        try:
+            start = next(line.strip() for line in home.stdout if line.startswith("http"))
+            site = f"http://127.0.0.1:{ports[2]}"
+            self.assertEqual(status_of(site), 403)
+            browser = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor())
+            self.assertIn(b"&#60;b&#62;", browser.open(start, timeout=10).read())
+            for i in (0, 1, 0):
+                self.assertTrue(browser.open(f"{site}/go/{i}", timeout=30).url.startswith(f"http://127.0.0.1:{ports[i]}/"))
+            self.assertEqual((root / "one/sent").read_text().split(), ["sent", "sent"])
+            for port in ports[:2]:  # opening the second has not cut off the first
+                until = time.monotonic() + 20
+                while b"/console/follow.js" not in (page := browser.open(f"http://127.0.0.1:{port}/console/start", timeout=10).read()) and time.monotonic() < until:
+                    time.sleep(0.2)
+                self.assertIn(b"live=chat", page)
+        finally:
+            home.terminate()
+            home.wait(timeout=10)
+            home.stdout.close()
+
     @unittest.skipUnless(Path("/proc/self/environ").exists(), "needs /proc")
     def test_a_running_task_offers_no_free_models(self):
         own = Path(self._tmp.name) / "models"  # the task's own folders are gone, and OpenCode would make them again

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // One browser page that follows the agents: the running task or, when there is none, the tasks done before.
 //
-//   node console.mjs [--no-browser]
+//   node console.mjs [CONNECTION.json] [--no-browser]
 //
-// To follow another machine, put connection.json next to this file:
+// To follow another machine, name a connection file, or put connection.json next to this file:
 //   {"ssh": ["-i", "KEY FILE", "user@machine"], "watch": "python3 agency-agents/scripts/runner/watch.py --follow"}
 // Without it, this machine is followed. "before" is a command (a list) to run first, such as sending your newest code there.
 // The page is served on 127.0.0.1 only, and only to the browser opened from here.
@@ -17,10 +17,11 @@ import net from 'node:net';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const file = path.join(here, 'connection.json');
+const file = process.argv.slice(2).find(a => a.endsWith('.json')) ?? path.join(here, 'connection.json');
 const { ssh, watch, before, port: PORT = 4096 } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 const SSH = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=20', ...ssh ?? []];
 const HOST = `127.0.0.1:${PORT}`, ORIGIN = `http://${HOST}`, KEY = randomBytes(24).toString('base64url');
+const COOKIE = `console-${PORT}=${KEY}`; // browsers send a cookie to every port, so each console needs a name of its own
 const say = text => console.log(`  ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}  ${text}`);
 const wait = ms => new Promise(done => setTimeout(done, ms));
 let current = { version: Date.now() }, tunnel; // a tab left from an earlier start has another version, and moves on too
@@ -46,8 +47,8 @@ async function answer(req, res) {
   // Other pages in the browser must not be able to command the agent.
   if (req.headers.host !== HOST || (origin && origin !== ORIGIN)) return page(res, 403, 'Forbidden');
   if (url.pathname === '/console/open' && url.searchParams.get('key') === KEY)
-    return page(res, 302, '', { 'set-cookie': `console=${KEY}; HttpOnly; SameSite=Strict; Path=/`, location: '/console/start' });
-  if (!cookie.split('; ').includes(`console=${KEY}`))
+    return page(res, 302, '', { 'set-cookie': `${COOKIE}; HttpOnly; SameSite=Strict; Path=/`, location: '/console/start' });
+  if (!cookie.split('; ').includes(COOKIE))
     return page(res, 403, '<!doctype html><meta charset="utf-8"><p style="font:18px system-ui;padding:3em">这个网页已经断开，可以关掉了。请用最新打开的那个，或者重新启动一次。');
   if (url.pathname === '/console/start') {
     if (lost && await answers(current.port)) lost = false;

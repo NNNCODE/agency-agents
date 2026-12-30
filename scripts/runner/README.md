@@ -138,6 +138,15 @@ node scripts/runner/console.mjs
 }
 ```
 
+几个网页可以合成一个图标：把每个的连接设置各存成一个文件，端口不能相同，在 `home.mjs` 旁边写 `pages.json`，再运行
+`node home.mjs`。它打开一个首页，点按钮进对应的网页，每次点都会先跑一遍 `before`：
+
+```json
+[{"name": "my-app", "note": "聊代码、审代码", "connection": "my-app.json"},
+ {"name": "自动任务", "note": "看它在做什么", "connection": "connection.json"}]
+```
+
+- 想让它审代码，说“审一下”就行，怎么审写在规矩里。
 - `before` 可以不写。这里是每次打开时把电脑上已提交的代码送到副本的 `pc` 分支。
 - 每次对话都会带上 [chat-rules.md](chat-rules.md) 里的规矩：先读项目的 CLAUDE.md、每件事一个新分支、跑检查、不上线。
 - **没有花费上限**，也不记进账本，也没有第二个 agent 验收。花了多少看网页右上角。
