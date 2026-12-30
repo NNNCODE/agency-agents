@@ -22,13 +22,16 @@ const SSH = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliv
 const HOST = `127.0.0.1:${PORT}`, ORIGIN = `http://${HOST}`, KEY = randomBytes(24).toString('base64url');
 const say = text => console.log(`  ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}  ${text}`);
 const wait = ms => new Promise(done => setTimeout(done, ms));
-let current = { version: 0 }, tunnel;
+let current = { version: Date.now() }, tunnel; // a tab left from an earlier start has another version, and moves on too
 let lost = false; // the stage that was shown has ended, and the next one is not there yet
 
-// In the page: move on when there is something else to see.
-const FOLLOW = `const shown = Number(new URL(document.currentScript.src).searchParams.get('version')); setInterval(async () => {
+// In the page: move on when there is something else to see, and say in the tab's name what this one shows.
+const FOLLOW = `const { searchParams } = new URL(document.currentScript.src);
+setInterval(async () => {
   const now = await fetch('/console/current').then(r => r.ok ? r.json() : null).catch(() => null);
-  if (now && now.version !== shown) location.replace('/console/start');
+  if (now && String(now.version) !== searchParams.get('version')) return location.replace('/console/start');
+  const title = (!now ? '已断开' : searchParams.get('live') === 'true' ? '🔴 直播' : '以前的任务') + ' · OpenCode';
+  if (document.title !== title) document.title = title;
 }, 1500);`;
 const WAITING = `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="2;url=/console/start"><title>OpenCode</title>
 <body style="font:18px system-ui;display:grid;place-items:center;height:90vh;color:#888">正在连接，请稍等……`;
@@ -51,7 +54,7 @@ async function answer(req, res) {
   }
   if (url.pathname === '/console/current')
     return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ version: current.version }));
-  if (url.pathname === '/console/follow.js') return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(FOLLOW);
+  if (url.pathname === '/console/follow.js') return res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }).end(FOLLOW);
   if (!current.port) return page(res, 503, WAITING);
 
   const asked = current;
@@ -61,7 +64,7 @@ async function answer(req, res) {
     const parts = [];
     from.on('data', part => parts.push(part)).on('end', () => {
       delete headers['content-length']; delete headers['transfer-encoding']; delete headers.etag;
-      res.writeHead(from.statusCode, { ...headers, 'cache-control': 'no-store' }).end(Buffer.concat([...parts, Buffer.from(`<script src="/console/follow.js?version=${asked.version}"></script>`)]));
+      res.writeHead(from.statusCode, { ...headers, 'cache-control': 'no-store' }).end(Buffer.concat([...parts, Buffer.from(`<script src="/console/follow.js?version=${asked.version}&live=${asked.live}"></script>`)]));
     });
   });
   upstream.on('error', async () => {

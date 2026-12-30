@@ -270,7 +270,7 @@ class WithOpenCode(unittest.TestCase):
             while "/console/start" in (page := browser.open(start, timeout=10)).url and time.monotonic() < until:
                 time.sleep(0.2)
             self.assertRegex(page.url, rf"^{site}/\?session=ses_\w+$")
-            self.assertIn(b"/console/follow.js", page.read())
+            self.assertRegex(page.read(), rb"/console/follow\.js\?version=\d+&live=false")
             self.assertIn("job", {s["title"] for s in json.load(browser.open(f"{site}/api/session", timeout=10))["data"]})
             cookie = next(c for h in browser.handlers if isinstance(h, urllib.request.HTTPCookieProcessor) for c in h.cookiejar)
             mine = {"Cookie": f"{cookie.name}={cookie.value}"}
