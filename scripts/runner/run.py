@@ -221,6 +221,19 @@ class Home:
             yield
 
 
+def history_env(root: Path) -> dict:
+    """Settings for OpenCode on the conversations kept from earlier tasks. Without a key it can show them, not go on with them."""
+    home = {name: root / "history" / name.lower() for name in ("DATA", "STATE", "CONFIG", "CACHE")}
+    settings = home["CONFIG"] / "opencode/opencode.json"
+    if not settings.exists():
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"permissions": [{"action": "*", "resource": "*", "effect": "deny"}],
+                                        "policies": [{"action": "tool.use", "resource": "*", "effect": "deny"}]}), encoding="utf-8")
+    return {**{k: v for k, v in os.environ.items() if k != KEY}, **{f"XDG_{name}_HOME": str(path) for name, path in home.items()},
+            "OPENCODE_DISABLE_PROJECT_CONFIG": "1", "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1",
+            "OPENCODE_DISABLE_FREE_MODELS": "1"}
+
+
 # --- roles -----------------------------------------------------------------
 
 def slug(name: str) -> str:
@@ -386,7 +399,7 @@ def newest_opus(models: list[str]) -> str:
 
 class OpenCode:
     def __init__(self, home: Home, config: dict, task: Task, ws: Workspace, spend: Callable[[float], None]):
-        self.task, self.ws, self.spend, self.used = task, ws, spend, 0.0
+        self.home, self.task, self.ws, self.spend, self.used = home, task, ws, spend, 0.0
         self.max_minutes = config["max_minutes"]
         self.binary = shutil.which(os.environ.get("OPENCODE_BIN", "opencode"))
         if not self.binary:
@@ -467,7 +480,7 @@ class OpenCode:
     def ask(self, agent: str, prompt: str, session: str | None = None) -> Reply:
         if self.used >= self.task.max_usd:
             return Reply("", session or "", "cap")
-        command = [self.binary, "run", "--standalone", "--format", "json", "--title", self.task.name,
+        command = [self.binary, "run", "--standalone", "--format", "json", "--title", self.task.name + ("（验收）" if agent == "checker" else ""),
                    "--model", self.model, "--agent", agent] + (["--session", session] if session else [])
         reply, step, error, last_cost = Reply("", session or ""), [], None, 0.0
         with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errors:
@@ -532,11 +545,17 @@ class OpenCode:
         self.spend(usd)
 
     def close(self) -> None:
-        """Add anything OpenCode counted that its live output did not show."""
+        """Add anything OpenCode counted that its live output did not show, and keep the conversations for watch.py."""
         with contextlib.suppress(Problem, ValueError, KeyError):
             total = json.loads(self._output("stats", "--standalone", "--all", "--cost", "--json"))["cost"]
             if total - self.used > 0.0001:
                 self._charge(total - self.used)
+        with contextlib.suppress(Problem, ValueError, KeyError, OSError, subprocess.SubprocessError):
+            for session in json.loads(self._output("session", "list", "--standalone", "--format", "json")):
+                file = self.ws.root / f"{session['id']}.json"
+                file.write_text(self._output("session", "export", session["id"], "--standalone"), encoding="utf-8")
+                subprocess.run([self.binary, "session", "import", str(file), "--directory", str(self.task.project), "--standalone"],
+                               cwd=self.home.root, env=history_env(self.home.root), capture_output=True, timeout=90)
 
 
 def die_with_parent() -> None:

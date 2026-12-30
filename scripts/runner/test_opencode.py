@@ -119,9 +119,8 @@ class Result:
             printed = io.StringIO()
             with contextlib.redirect_stdout(printed):
                 watch.main(["4096"])
-            port, link = printed.getvalue().split()
-            here = link.replace(":4096/", f":{port}/")
-            self.link, self.answers = link, [status_of(f"http://127.0.0.1:{port}/api/session"), status_of(here), status_of(here)]
+            port, self.link = printed.getvalue().split()
+            self.without_login = status_of(f"http://127.0.0.1:{port}/api/session")
         self.out = process.communicate(timeout=100)[0]
         self.code = process.returncode
         self.sent = json.dumps(self.model.requests)
@@ -207,11 +206,35 @@ class WithOpenCode(unittest.TestCase):
     @unittest.skipUnless(Path("/proc/self/environ").exists(), "needs /proc")
     def test_a_running_task_can_be_watched_with_a_link_that_works_once(self):
         r = self.runs["watched"]
-        self.assertTrue(r.link.startswith("http://127.0.0.1:4096/auth/connect/"))
-        self.assertEqual((r.answers[0], r.answers[1]), (401, 200))
-        self.assertGreaterEqual(r.answers[2], 400)
+        self.assertRegex(r.link, r"^http://127\.0\.0\.1:4096/(\?session=ses_\w+)?#pair=[\w.-]{16,}$")
+        self.assertEqual(r.without_login, 401)
         self.assertEqual(r.result["status"], "passed", r.out)
         self.assertIsNone(watch.running())
+
+    @unittest.skipUnless(Path("/proc/self/environ").exists(), "needs /proc")
+    def test_finished_tasks_can_be_read_later_but_not_continued(self):
+        r = self.runs["watched"]
+        env = {**os.environ, "AGENCY_RUNNER_HOME": str(r.home.root), "ANTHROPIC_API_KEY": "fake-key"}
+        viewer = subprocess.Popen([sys.executable, watch.__file__, "--follow", "4096"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            shown = json.loads(viewer.stdout.readline())
+            self.assertFalse(shown["live"])
+            self.assertIn("?session=ses_", shown["link"])
+            self.assertEqual(status_of(f"http://127.0.0.1:{shown['port']}/api/session"), 401)
+            server = next(p for p in Path("/proc").glob("[0-9]*") if str(shown["port"]) in watch.words(p / "cmdline"))
+            env = dict(w.split("=", 1) for w in watch.words(server / "environ") if "=" in w)
+            self.assertNotIn("ANTHROPIC_API_KEY", env)
+            get = lambda path: json.loads(watch.ask(shown["port"], "GET", path, env["OPENCODE_PASSWORD"])[1])
+            sessions = {s["title"]: s for s in get("/api/session")["data"]}
+            self.assertEqual(set(sessions), {"job", "job（验收）"})
+            self.assertEqual(sessions["job"]["location"]["directory"], str(r.project))
+            self.assertIn("seen", json.dumps(get(f"/api/session/{sessions['job']['id']}/message")))
+        finally:
+            viewer.stdin.close()
+            viewer.wait(timeout=10)
+            viewer.stdout.close()
+        time.sleep(1)
+        self.assertFalse(server.exists() and (server / "cmdline").read_bytes())  # ends with the viewer
 
     def test_time_limit_leaves_nothing_running(self):
         r = self.runs["slow"]
